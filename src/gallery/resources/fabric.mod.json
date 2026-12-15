@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "liquidglass_test",
+  "version": "${version}",
+  "name": "Liquid Glass Test",
+  "license": "MIT",
+  "environment": "client",
+  "mixins": ["liquidglass-test.mixins.json"],
+  "depends": { "liquidglass": ">=2.0.0", "minecraft": "26.4" }
+}

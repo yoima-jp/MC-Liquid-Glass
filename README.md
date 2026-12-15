@@ -1,0 +1,162 @@
+# Liquid Glass for Fabric 26.4
+
+Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API が必要です。検証には Fabric API 0.169.3+26.4 を使用しました。[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774) を Minecraft のクライアント向けに移植しています。[MIT](LICENSE)
+
+## 導入
+
+旧版の liquid-glass-1.x を外し、Fabric API と、build/libs にある下表の必要な JAR を対象インスタンスの mods に入れます。サーバー側への導入は不要です。
+
+| JAR | 役割 | 必要な Liquid Glass Mod |
+| --- | --- | --- |
+| liquid-glass-api-2.0.0+26.4.jar | GPU 描画と部品。単独では標準 UI の外観を変えません | なし |
+| liquid-glass-ui-2.0.0+26.4.jar | 標準ボタン、スライダー、枠付き編集欄、チェックボックスを置換 | API |
+| liquid-glass-test-2.0.0+26.4.jar | F8 で 28 例の操作画面を開閉 | API |
+
+通常プレイは API と UI、部品の確認だけなら API と Test を使います。3つを同時に入れることもできます。独自のテクスチャを描くボタンや HUD は置換対象外です。
+
+メニューを開いて **F9** を押すと背景の屈折が通常と強で切り替わります。通常は macOS の Clear に合わせた設定です。強では縁からさらに内側まで背景が折り返します。設定は標準 UI とテスト画面に共通で、ゲームを再起動すると通常に戻ります。
+
+F8 と比較用の本家ページは標準で白背景です。F8 画面で F7 を押すとクリア → ライト → ダークの順に切り替わります。テーマはテスト画面だけに適用し、開き直すと全体の既定値に戻ります。F6 で格子、Shift + F6 で文字と斜めの道路がある地図に切り替わります。同じキーをもう一度押すと白に戻ります。標準 UI の背景は従来どおりです。F8 画面は狭いときに余白でスクロールできます。Esc で戻ります。
+
+- Action button は実行中の回転、成功のチェック、待機への復帰を確認できます。Shift を押してクリックすると失敗を再現でき、通常クリックで再試行できます。実行は 900 ミリ秒、成功から復帰までは 1800 ミリ秒です。
+- Menu はボタンから下に広がります。外側のクリックや項目選択で閉じます。本家と同様、キーボードからの開閉（Esc など）は即時です。Dropdown menu と Select はボタンと一覧のつなぎ目が細くなって離れ、閉じるときは展開中の形状を逆再生して再びつながります。Menu・Dropdown menu・Select はマウスで閉じると、元のボタンが 160 ミリ秒だけホバー時と同じように膨らんで戻ります。Popover・Accordion は静かに戻ります。
+- Input は空欄でもガラスを表示します。入力すると右端から消去ボタンが分離し、空欄に戻すと合流します。
+- Badge は文字がガラスの縁で屈折します。ポインターを重ねると流れが加速し、長押しで明るくなり、ドラッグ中は光がポインターに追従します。
+- Tabs と Lens は押したまま左右に動かし、離した位置で切り替えます。選択中の項目ならすぐに、別の項目なら 100 ミリ秒長押しするか 2 GUI 単位以上動かすと、背景と文字を屈折させるレンズが現れます。別の項目を長押しして横に動かさず、枠の外で離すと元の選択に戻ります。
+- Slide to confirm は押した丸の周囲でレールと塗りが膨らみ、レンズ越しに文字や塗りの境界が屈折します。右端に達すると押したままでも確定します。90% 以上で離すか、半分を越えて右に素早くフリックしても確定します。途中でゆっくり離すと戻ります。キーボードでは Space または Enter を 0.9 秒長押しします。
+- Search はその場で入力し、候補を Tab または右キーで補完、上下キーと Enter で選択できます。Esc で入力を消し、もう一度押すと閉じます。
+- Cohesion はマウスを乗せると A と B が近づきます。Date reel は列ごとに上下ドラッグまたはホイールで操作します。
+- 通知は Toast を押したときだけ右上に表示します。本家の GlassToaster と同じく、48 ミリ秒後に画面が通知の中心に寄り始め、360 ミリ秒かけて引き込まれた後、波紋が 1.1 秒かけて外へ広がります。
+
+## 起動と本家版の比較
+
+- [本家の部品を操作する](comparison/original.html) には、ファイルを Chrome または Edge で開きます。HTML 単体で起動でき、サーバーは不要です。WebGL 2 を有効にしてください。1280×720 の固定配置なので、収まらない場合はブラウザーを縮小してください。
+- [比較ビュー](comparison/index.html) で場面を選び「比較」を押して境界スライダーを動かします。左は Minecraft の実機画像、右は本家の部品を使ったページの撮影画像です。「本家版を操作」で操作用のページが開きます。バイオームの Forest、Ocean、Snow の展開と途中での切り替え、ドラッグ、入力・消去、メニューを閉じる動作を含む35場面は、時間スライダーと0.25倍速再生で比較できます。比較ビューは comparison フォルダー内の画像と motion.js を読み込みます。
+- 動画のある場面では「再生 ×0.25」か時間スライダーで両方の動きを確認できます。実行から復帰まで 3900 ミリ秒、失敗 2000 ミリ秒、メニューの展開 1100 ミリ秒、閉じる動作 850 ミリ秒、通知 1550 ミリ秒です。撮影時の経過時間を基に表示します。ゲームの描画とブラウザーの撮影間隔が異なるため、同じミリ秒の指定でも表示されるフレームにはずれがあります。
+- 開発環境での起動は Java 25 でプロジェクト直下から次を実行し、タイトル画面で F8 を押します。標準 UI 置換を外す場合は末尾に `-PwithoutUi` を付けます。
+
+```powershell
+[Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+.\gradlew.bat runClient
+```
+
+本家版は固定したコミットの React 部品と WebGL エンジンを直接バンドルしています。[配置コード](verification/gallery.jsx) で F8 と同じ 4 列 × 7 行に並べ、[CSS](verification/gallery.css) で寸法と白背景上の文字色を調整しています。日時は導入アニメーションを省き、アコーディオンはポップオーバーに収めています。ガラスの色や動きには本家の既定値を使い、Button と Cohesion では Minecraft と同じ tint 0.15 を指定しています。背景は各場面のガラス描画前の画像です。本家のボタンはラベルを GlassSwap で包むため、比較ページでは Swap に文字列を直接渡し、Reveal と Counter は本家のトーストと同様にコンテキスト経由で状態を渡します。日時や動くラベルの撮影時刻は完全には同期しません。
+
+## テーマと描画オプション
+
+API の [GlassStyle](src/main/java/dev/liquidglass/api/GlassStyle.java) は変更不可の設定です。
+
+| プリセット | ボタンとレイヤーの着色 | API の文字 |
+| --- | --- | --- |
+| `GlassStyle.CLEAR` | 白 15%。スライダーやタブの操作中も背後の景色を表示 | 通常は白。画面が `Glass.LightBackground` なら濃色 |
+| `GlassStyle.LIGHT` | 白 60%。本家の明るい配色 | 濃色 |
+| `GlassStyle.DARK` | 黒 60%。暗いカードとレール | 白 |
+
+テーマの優先順位は描画ブロック、画面、全体の既定値の順です。背景色は画面側で設定します。
+
+```java
+import dev.liquidglass.api.Glass;
+import dev.liquidglass.api.GlassStyle;
+
+// クライアント全体の既定値を変更する場合だけ、初期化時に呼ぶ
+Glass.setDefaultStyle(GlassStyle.LIGHT);
+
+// 自分の描画範囲だけを変更する例
+var style = GlassStyle.DARK.withTint(0.48f).withRefraction(1.2f).withShadow(0.7f);
+Glass.withStyle(style, () -> {
+    Glass.button(gui, x, y, 100, 20);
+    gui.text(font, "設定", x + 8, y + 6, Glass.ink(), false);
+});
+```
+
+画面全体を変更するには Screen に `Glass.Styled` を実装し、`public GlassStyle glassStyle() { return GlassStyle.DARK; }` のように返します。GlassPopup は親画面の指定を継承します。`Glass.withStyle` は実際に描画する範囲を囲みます。入れ子で使え、例外時にも以前の設定へ戻ります。異なるスタイル同士は融合しません。
+
+- `withTint` はボタンやレイヤーの着色を 0〜1 で指定します。GPU では 0.01 刻みです。入力欄、カード、バッジなどはそれぞれの素材の着色を使います。
+- `withRefraction` と `withShadow` は縁の屈折と影の倍率です。0〜3 の範囲で、GPU では 0.1 刻みです。通常は 1、無効は 0 です。
+- `Glass.style()` は現在の設定、`Glass.defaultStyle()` は全体の既定値です。全体の変更は他の Mod と標準 UI 置換にも及び、ゲーム終了まで有効です。永続化する場合は呼び出し側の設定から復元してください。
+
+## 他の Mod から使う
+
+GlassActionButton には待機・処理中・成功・失敗の各ラベル、成功後に戻るまでのミリ秒、非同期処理を渡せます。0 を指定すると成功を維持します。従来のコンストラクターは渡したラベルを全状態で使います。明るい背景では画面に Glass.LightBackground を実装すると API の文字を暗くできます。
+
+開発プロジェクトの libs に API の JAR を置き、26.4 用 Loom の build.gradle の dependencies に次を追加します。
+
+```groovy
+implementation files('libs/liquid-glass-api-2.0.0+26.4.jar')
+```
+
+fabric.mod.json の depends に `"liquidglass": ">=2.0.0"` を追加し、利用者にも API の JAR を配布先で案内してください。UI と Test への依存は不要です。
+
+```java
+import dev.liquidglass.api.GlassButton;
+import dev.liquidglass.api.RangeSlider;
+import net.minecraft.network.chat.Component;
+
+// Screen のフィールドと init メソッド
+private double volume = 0.5;
+
+@Override
+protected void init() {
+    addRenderableWidget(new GlassButton(20, 20, 120, 20,
+        Component.literal("戻る"), this::onClose));
+    addRenderableWidget(new RangeSlider(20, 50, 120,
+        Component.literal("音量"), volume, v -> volume = v));
+}
+```
+
+背景だけなら extractRenderState 内で `Glass.layer(gui, x, y, width, height)` を呼び、その上に文字を描きます。隣と融合する面には `Glass.button` を使います。波紋だけを使う場合は、動かしたい部品を描いた後に `Glass.gather(gui, centerX, centerY, elapsedMillis)` を毎フレーム呼び、波紋に重ねる通知を最後に描きます。経過時間は引き込み開始からのミリ秒、座標は GUI 単位です。[実際の配置例](src/gallery/java/dev/liquidglass/gallery/GalleryScreen.java) と [公開 API](src/main/java/dev/liquidglass/api) も参照してください。
+
+| 機能 | クラス |
+| --- | --- |
+| ボタン、非同期処理、グループ、タブ | GlassButton、GlassActionButton、GlassButtonGroup、GlassTabs |
+| スライダー、スライド確定、スイッチ、チェック | RangeSlider、SlideToConfirm、GlassToggle の SWITCH と CHECKBOX |
+| 入力、日時、数値 | GlassInput、GlassDateReel、GlassCounter |
+| 選択、ドロップダウン、メニュー、ポップオーバー、ダイアログ、検索、アコーディオン | GlassPopup.trigger の Kind で指定 |
+| カード、バッジ、カルーセル、通知 | GlassCard、GlassBadge、GlassCarousel、GlassToast |
+| レイヤー、レンズ、文字の切り替え、展開 | Glass、GlassLens、GlassSwap、GlassReveal |
+
+## 描画
+- [地図での屈折比較](comparison/map-refraction.png) は上から背景、macOS の Clear、Minecraft の通常、強です。背景は検証時の `mapNormal-background.png` を左上 (0, 52) から 800 × 440 px 切り出し、下記の測定アプリに画像パスを渡して表示しました。Minecraft 側はボタンのラベルを除いた画像です。
+- [同じ格子での屈折比較](comparison/macos-refraction.png) は上から macOS の Clear、変更前の Minecraft、変更後の Minecraft です。各画像を 2 倍に拡大しています。
+- 背景の屈折は macOS 26.7.3 の SwiftUI `glassEffect(.clear, in: Capsule())` で測定した変位を近似します。GUI スケール 2 で高さ 40 px のボタンなら、縁から 0.5 px で約 29.5 px、6.5 px で約 6.6 px 内側の背景を参照します。着色、反射、アニメーションは従来のままです。比較ビューに収録済みの画像と数値は変更前の WebGL 版との比較です。
+- [macOS 用の測定画面](verification/GlassProbe.swift) は macOS 26 と Xcode 26 の環境で `swiftc verification/GlassProbe.swift -o /tmp/GlassProbe`、`/tmp/GlassProbe` の順で起動します。左が Clear、右が Regular です。等倍表示で先頭のカプセルが F8 → F6 の Button と同じ格子位置になります。`/tmp/GlassProbe --measure` では列ごとに黒線の高さを変え、各行で黒線の濃さを重みにして元の高さを推定します。
+- 標準のボタン背景を使う AbstractButton と、AbstractSliderButton のレールとつまみを置き換えます。左クリックは元のボタン範囲内で離したときに確定し、外で離すとキャンセルします。キーボード操作は従来どおりです。
+- ボタンは押した位置から光が広がります。本家のボタンでは押した位置に光が残りますが、MC 版ではドラッグ中のポインターに追従します。短く押した場合も最低 0.2 秒間は光を維持してから減衰します。キーボードでの決定時は中央が光ります。小さいボタンは押した点から、大きいボタンは枠を越えた分だけ引っ張ることができ、文字やアイコンも一緒に動きます。離すと弾みながら戻ります。
+- スライダーのラベルはレールの上に移しています。つまみはつかんだ位置を基準に移動し、押すと膨らみ、移動速度に応じて横に伸びます。レールをクリックするとその位置にジャンプします。値の適用は Minecraft が行います。
+- ガラスを描く直前に背景を GPU 上でコピーし、縁に映す画像を 2 段階で縮小します。バニラのぼかしの前後で別々の背景を使い、同じ描画範囲の部品は画像を共有します。タブやスライド確定のレンズ、バッジ、ポップアップ、通知の波紋は文字や部品を描いた後の画面を追加で GPU 上にコピーします。本家の波紋は DOM から画像を作り、動きがあれば 120 ミリ秒ごとに更新します。Minecraft は各フレームの描画結果を使うため、波紋の中に残る部品や文字の見え方が異なります。通常の描画中に CPU への画像転送は行いません。
+- 初期設定はクリアです。ボタンは clear、白の tint 0.15 で背景を透かし、文字色と影には Minecraft の標準設定を使います。スライダーは light、sm、restFrost 1 で、静止時は白く、操作中は膨らんで透明になります。GUI の 1 単位を CSS の 2 px に対応させています。
+- 同じ変換・クリップ・ぼかし区分にある近接面について、CPU から各面につき最大 4 個の隣接形状と光の情報を渡し、GPU で輪郭と反射をつなぎます。融合の登録上限は 1 フレーム 1024 面です。
+- Web 版の各部品を Minecraft の入力と描画に合わせています。ポップアップ系は共通の画面で開き、日時は 24 時間制、文字切り替えは一文字ずつ時間差を付け、ぼかしを弱めながら表示します。Web 版固有の DOM、フォーム連携、全プロパティや全アニメーションの互換性はありません。
+
+## ビルドと比較
+
+通常のビルドは Java 25 で `./gradlew build` を実行します。Windows では `.\gradlew.bat build` が使えます。
+
+[比較ビュー](comparison/index.html) をブラウザーで開き、場面を選んで「比較」を押すと、境界を動かして左の Minecraft と右の WebGL を比較できます。「差分 ×5」は RGB の絶対差を 5 倍にした画像です。
+
+撮影には専用の開発インスタンス `run/verify` を使います。検証のたびにこのディレクトリの options.txt を初期化します。通常版の JAR に撮影用コードは含まれません。再撮影には Node.js 24、Chrome、Git も必要です。reference がすでにある場合は clone を省略します。
+
+```powershell
+[Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+git clone https://github.com/bilalgursen/liquid-glass.git reference
+git -C reference checkout --detach ce60ac1563d41a28db965233eeb793e6608b7774
+npm ci --prefix verification
+.\gradlew.bat runClient -PverifyGlass
+node verification/compare.mjs
+.\gradlew.bat runClient -PverifyGlass -PverifyGallery -PwithoutUi
+node verification/compare.mjs --gallery
+node verification/gallery.mjs
+.\gradlew.bat clean build
+```
+
+撮影時は 1280×720、GUI スケール 2、日本語。ゲーム画面を保存した次のフレームで、ガラス以降の文字やアイコンを除外し、描画直前の背景と描画後のガラスを保存します。この同一フレームの背景に、元リポジトリの React 部品を同じ位置とサイズで描画します。ゲーム画面と比較用フレームにはパノラマの移動分の差があります。
+
+元の Tabs はレンズ内でテーマ色の上にラベルを描き、RangeSlider はレールの外側をテーマの単色で埋めます。クリアモードではここにも実際の背景を映します。ライトとダークではテーマの色を使います。比較用の WebGL ではレールを描く直前に同じ背景画像を Canvas に供給しています。「ドラッグ中・元版の単色背景と比較」（stock）ではこの処理を省き、元の描画と比較できます。
+
+テスト画面の検証では UI 置換を外し、タイトルのガラス描画が 0 件であること、28 例へのクリック、値変更、検索、選択、スライド確定を確認します。[融合の計測結果](comparison/fusion-metrics.json) は 2 面の静止時と長押し時を対象にしています。[タブの計測結果](comparison/lens-metrics.json) は選択中の長押し、別のタブの長押し、ドラッグ中の 3 場面です。白い背景との明度差から推定したレンズの左・上・右・下の座標（px）と、本家側のその矩形内での RGB 各チャンネルの絶対差平均（0〜255）を記録します。輪郭の推定は固定の背景と配置向けで、光や文字の違いも数値に影響します。[動画の計測結果](comparison/motion-metrics.json) は本家の各フレームに経過時間が最も近い実機フレームを対応付け、両画像で RGB がすべて 248 以上の白い余白を除き、残った画素の RGB 各チャンネルの絶対差を平均します。meanRGB はフレーム平均、maxTimeOffsetMs は対応付けた時刻の最大差です。文字や背景も含むため、アニメーションの一致率には換算できません。
+
+[計測結果](comparison/metrics.json) は各画素で RGB の絶対差の最大値を取り、部品の元の矩形内で平均、95 パーセンタイル、最大値を計算しています。押されたボタンとスライダー矩形内にあるつまみの外接矩形は別集計します。矩形外の影やホバーで広がった部分は差分画像で確認できます。長押し・引っ張り・復帰時のボタンの中心と高さは Web 版のボタン要素と照合します。つまみの膨らみ・移動中、ボタンの反動、右キーで視野を変更した場面はゲーム側のみの検証です。
+
+発光の比較ではラベルを除き、左右の丸い端を避けたボタン中央の横長の帯（高さの 1/4）で、RGB を 0.2126、0.7152、0.0722 で重み付けした平均値を luma に記録します。onset と fade は両方の描画を 60 Hz で進め、左寄りを押して 100 ミリ秒後と、その時点で離して 250 ミリ秒後を撮影します。長押しと引っ張りは通常の描画で確認します。
+
+GPU での縮小処理と Canvas2D の輪郭処理の違いにより、反射や丸い端に差が残ります。操作中の全フレームの一致を保証するものではありません。

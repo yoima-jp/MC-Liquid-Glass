@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.liquidglass.gallery.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["GalleryKey"],
+  "injectors": { "defaultRequire": 1 }
+}

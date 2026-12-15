@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.liquidglass.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["GuiAccess", "GuiRendererMixin", "RefractionKey"],
+  "injectors": { "defaultRequire": 1 }
+}

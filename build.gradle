@@ -1,0 +1,89 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+version = '2.0.0+26.4'
+group = 'dev.liquidglass'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+base.archivesName = 'liquid-glass-api'
+
+sourceSets {
+    ui
+    gallery
+}
+
+loom {
+    mods {
+        liquidglass { sourceSet sourceSets.main }
+        liquidglass_ui { sourceSet sourceSets.ui }
+        liquidglass_test { sourceSet sourceSets.gallery }
+    }
+}
+
+def addons = [ui: 'ui', gallery: 'test']
+addons.each { id, suffix ->
+    def module = sourceSets[id]
+    module.compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    module.runtimeClasspath += sourceSets.main.runtimeClasspath
+    tasks.named(module.processResourcesTaskName) {
+        inputs.property 'version', project.version
+        filesMatching('fabric.mod.json') { expand(version: project.version) }
+    }
+    def artifact = tasks.register(id + 'Jar', Jar) {
+        archiveBaseName = 'liquid-glass-' + suffix
+        from module.output
+        from 'LICENSE'
+    }
+    assemble.dependsOn artifact
+}
+
+tasks.named('runClient') {
+    if (!project.hasProperty('withoutUi')) classpath sourceSets.ui.output
+    classpath sourceSets.gallery.output
+}
+
+if (project.hasProperty('verifyGlass')) {
+    sourceSets.main.java.srcDir 'src/verify/java'
+    sourceSets.main.resources.srcDir 'src/verify/resources'
+    loom.runs.client {
+        runDir 'run/verify'
+        if (project.hasProperty('verifyGallery')) vmArg '-Dliquidglass.gallery=true'
+        programArgs '--width', '1280', '--height', '720'
+    }
+    tasks.named('runClient') {
+        doFirst {
+            file('run/verify').mkdirs()
+            file('run/verify/options.txt').setText('onboardAccessibility:false\nguiScale:2\nlang:ja_jp\nmaxFps:60\nenableVsync:false\n', 'UTF-8')
+        }
+    }
+    jar.enabled = false
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'verifyGlass', project.hasProperty('verifyGlass')
+    filesMatching('fabric.mod.json') {
+        expand(version: project.version)
+        if (project.hasProperty('verifyGlass')) {
+            filter { it.replace('"liquidglass.mixins.json"', '"liquidglass.mixins.json", "verification.mixins.json"') }
+        }
+    }
+}
+
+jar {
+    from 'LICENSE'
+}

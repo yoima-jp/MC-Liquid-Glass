@@ -1,0 +1,30 @@
+{
+  "ref": "ce60ac1563d41a28db965233eeb793e6608b7774",
+  "theme": "light",
+  "buttonTint": 0.15,
+  "sliderBackdrop": "screenshot except stock",
+  "scenes": {
+    "fusion": {
+      "button": {
+        "pixels": 17520,
+        "mean": 0.567,
+        "p95": 2,
+        "max": 28
+      }
+    },
+    "fusionPress": {
+      "button": {
+        "pixels": 17520,
+        "mean": 1.364,
+        "p95": 6,
+        "max": 60
+      },
+      "pressedButton": {
+        "pixels": 8800,
+        "mean": 2.027,
+        "p95": 7,
+        "max": 17
+      }
+    }
+  }
+}

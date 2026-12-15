@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.liquidglass.verify",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["MenuDriver", "Capture", "Backdrop", "MotionClock"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Glass · Minecraft 26.4</title>
+<style>
+  :root{color-scheme:dark}
+  body{max-width:1280px;margin:24px auto;padding:0 12px;font:14px/1.6 system-ui,sans-serif;background:#101216;color:#f5f5f7}
+  nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+  button,select{font:inherit;padding:6px 12px;border-radius:9px;color:inherit;border:1px solid #434950;background:#1f242a;cursor:pointer}
+  button[aria-pressed=true]{background:#cbdeff;color:#142643}
+  select{margin-right:auto}
+  a{color:#cbdeff}
+  #stack{position:relative;overflow:hidden;border-radius:12px;aspect-ratio:16/9}
+  img{display:block;width:100%;height:auto}
+  #web,#rule{position:absolute;top:0;left:0}
+  #web{clip-path:inset(0 0 0 50%)}
+  #rule{background:white;left:50%;height:100%;width:1px}
+  input{min-width:100px;flex:1;accent-color:#91bcff}
+  #motion {margin-top:18px}
+  #motion article {display:flex;gap:16px}
+  figure {margin:0;flex:1;min-width:0}
+  figcaption {margin-bottom:5px}
+  figure div {overflow:hidden;border-radius:9px;background:#16243b}
+  #motion output {font-variant-numeric:tabular-nums;width:65px}
+  [hidden]{display:none}
+</style>
+<nav>
+  <select id="scene" aria-label="場面">
+    <option value="gallery">テスト画面</option><option value="grid">屈折・格子背景</option><option value="gridTabs">屈折・タブ長押し</option><option value="gridRange">屈折・スライダー</option><option value="gridDialog">屈折・ダイアログ</option><option value="gridAccordion">屈折・アコーディオン</option><option value="themeClear">テーマ・クリア</option><option value="themeLight">テーマ・ライト</option><option value="themeDark">テーマ・ダーク</option><option value="themeDialog">ダーク・ダイアログ</option><option value="styleSamples">スタイルの混在</option><option value="merged">融合デモ</option>
+    <option value="select">選択リスト</option><option value="plain">UI置換なし</option>
+    <option value="action">実行・完了・復帰</option><option value="actionFail">実行失敗</option>
+    <option value="menuOpen">メニューを開く</option><option value="menuClose">メニューを閉じる</option>
+    <option value="switchOn">スイッチをオン</option><option value="checkOff">チェックを外す</option><option value="popover">ポップオーバー</option><option value="accordion">アコーディオンの表示</option><option value="forest">Forest → 森</option><option value="ocean">Ocean → 海</option><option value="snow">Snow → 雪原</option><option value="biomeSwitch">展開途中で Ocean に切替</option><option value="buttonDrag">ボタンをドラッグ</option><option value="rangeDrag">スライダーをドラッグ</option><option value="carouselDrag">カルーセルをドラッグ</option><option value="dateDrag">日付をドラッグ</option><option value="inputType">入力</option><option value="inputClear">入力を消去</option><option value="dropdownClose">ドロップダウンを閉じる</option><option value="selectClose">選択リストを閉じる</option><option value="popoverClose">ポップオーバーを閉じる</option><option value="counter">数字の回転</option><option value="swap">文字の切替</option><option value="reveal">アイコンの展開</option><option value="badge">バッジ</option><option value="dropdown">ドロップダウン</option><option value="gather">通知の波紋</option><option value="selectedHold">選択中のタブを長押し</option><option value="tabHold">別のタブを長押し</option><option value="tabDrag">タブをドラッグ中</option><option value="tabRelease">タブを離す</option><option value="confirmDrag">スライド確定の途中</option>
+    <option value="confirmDone">スライド確定後</option><option value="search">検索結果</option><option value="dialog">ダイアログ</option>
+    <option value="fusion">融合</option><option value="fusionPress">融合・長押し</option>
+    <option value="title">タイトル</option><option value="options">設定</option>
+    <option value="hover">ホバー</option><option value="onset">押して100ミリ秒後</option>
+    <option value="fade">短く押して離した250ミリ秒後</option><option value="pressed">長押し</option>
+    <option value="pull">上に引く</option><option value="rebound">離した直後</option>
+    <option value="released">元の位置</option><option value="swell">つまみの膨らみ</option>
+    <option value="moving">つまみの移動</option><option value="held">ドラッグ中</option>
+    <option value="stock">ドラッグ中・元版の単色背景と比較</option>
+    <option value="keyLight">スペースキー長押し</option><option value="keyUp">スペースキーを離した後</option>
+    <option value="sound">サウンド設定</option><option value="focus">キーボード操作</option>
+  </select>
+  <a href="original.html" target="_blank" rel="noopener">本家版を操作 ↗</a>
+  <button data-view="game" aria-pressed="true">ゲーム画面</button>
+  <button data-view="original">本家版</button>
+  <button data-view="background">背景</button>
+  <button data-view="glass">比較</button>
+  <button data-view="diff">差分 ×5</button>
+</nav>
+<div id="stack">
+  <img id="actual" src="gallery-game.png" alt="Minecraft 26.4">
+  <img id="web" src="title-reference.png" alt="Liquid Glass UI" hidden>
+  <span id="rule" hidden></span>
+</div>
+<footer hidden>Minecraft<input type="range" value="50" aria-label="境界位置">Liquid Glass UI</footer>
+<section id="motion" hidden>
+  <article>
+    <figure><figcaption>Minecraft</figcaption><div><img id="gameClip" alt="Minecraft の動き"></div></figure>
+    <figure><figcaption>Liquid Glass UI</figcaption><div><img id="originalClip" alt="本家の動き"></div></figure>
+  </article>
+  <nav><button id="play">再生 ×0.25</button><input id="time" type="range" min="0" max="700" value="0" aria-label="経過時間"><output id="stamp"></output></nav>
+</section>
+<script src="motion.js"></script>
+<script>
+const scene=document.querySelector('select'), range=document.querySelector('input')
+const actual=document.querySelector('#actual'), web=document.querySelector('#web'), rule=document.querySelector('#rule')
+let mode='game'
+const motion=document.querySelector('#motion'), time=document.querySelector('#time'), play=document.querySelector('#play')
+let frame, clip
+function seek(ms) {
+  time.value=ms
+  document.querySelector('#stamp').textContent=time.value+' ms'
+  for(const source of ['game','original']){
+    const index=Math.max(0,clip[source].findLastIndex(t=>t<=ms))
+    document.getElementById(source+'Clip').style.transform='translateY('+(-100*index/clip[source].length)+'%)'
+  }
+}
+function stopPlayback(){
+  cancelAnimationFrame(frame)
+  frame=0
+  play.textContent='再生 ×0.25'
+}
+function loadMotion(){
+  stopPlayback()
+  clip=clips[scene.value]
+  motion.hidden=!clip
+  if(!clip) return
+  time.max=clip.duration
+  for(const source of ['game','original']){
+    const img=document.getElementById(source+'Clip')
+    img.parentElement.style.aspectRatio=clip.width+'/'+clip.height
+    img.src=scene.value+'-'+source+'-strip.png'
+  }
+  seek(0)
+}
+play.onclick=()=>{
+  if(frame) return stopPlayback()
+  const start=performance.now()-(Number(time.value)>=clip.duration?0:Number(time.value)*4)
+  play.textContent='一時停止'
+  function step(now){
+    const t=Math.min(clip.duration,(now-start)/4)
+    seek(t)
+    if(t<clip.duration) frame=requestAnimationFrame(step)
+    else stopPlayback()
+  }
+  frame=requestAnimationFrame(step)
+}
+time.oninput=()=>{stopPlayback();seek(Number(time.value))}
+function update(){
+  const full=['gallery','select','action','actionFail','menuOpen','menuClose','counter','swap','reveal','badge','dropdown','gather','selectedHold','tabHold','tabDrag','tabRelease','confirmDrag','confirmDone','search','dialog','switchOn','checkOff','popover','accordion','forest','ocean','snow','biomeSwitch','buttonDrag','rangeDrag','carouselDrag','dateDrag','inputType','inputClear','dropdownClose','selectClose','popoverClose','grid','gridTabs','gridRange','gridDialog','gridAccordion'].includes(scene.value)
+  const gameOnly=['themeClear','themeLight','themeDark','themeDialog','styleSamples','merged','plain','focus','swell','moving','rebound'].includes(scene.value)
+  if(gameOnly || (full && mode==='diff') || (!full && mode==='original')) mode='game'
+  for(const b of document.querySelectorAll('[data-view]')){
+    b.hidden=gameOnly || (full && b.dataset.view==='diff') || (!full && b.dataset.view==='original')
+    b.setAttribute('aria-pressed',b.dataset.view===mode)
+  }
+  const source=scene.value==='stock' && mode!=='diff' ? 'held' : scene.value
+  actual.src=source+'-'+(full && mode==='glass'?'game':mode)+'.png'
+  web.hidden=rule.hidden=document.querySelector('footer').hidden=mode!=='glass'
+  if(!web.hidden) web.src=scene.value+(full?'-original.png':'-reference.png')
+}
+scene.onchange=()=>{update();loadMotion()}
+update()
+loadMotion()
+for(const b of document.querySelectorAll('[data-view]')) b.onclick=()=>{mode=b.dataset.view;update()}
+range.oninput=()=>{
+  rule.style.left=range.value+'%'
+  web.style.clipPath='inset(0 0 0 '+range.value+'%)'
+}
+</script>
+</html>

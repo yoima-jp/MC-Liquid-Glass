@@ -1,0 +1,690 @@
+package dev.liquidglass.api;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.function.IntConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+/** Popup opened by a widget on any Minecraft screen. */
+public class GlassPopup extends Screen implements Glass.Styled {
+    @Override public GlassStyle glassStyle() {
+        return parent instanceof Glass.Styled s ? s.glassStyle() : Glass.defaultStyle();
+    }
+
+    public enum Kind { SELECT, DROPDOWN, MENU, POPOVER, DIALOG, SEARCH, ACCORDION }
+    private final Screen parent;
+    private final AbstractWidget anchor;
+    private final Kind kind;
+    private final List<String> items;
+    private final IntConsumer action;
+    private int x,y,w,h,first,highlight;
+    private long start, closing;
+    private int picked = -1;
+    private String query = "";
+    private List<Integer> matches;
+    private GlassInput input;
+    private int expanded = -1;
+    private final List<AccordionFace> faces = new java.util.ArrayList<>();
+    private int closedHeight;
+    private double cardTop, cardHeight;
+    private final GlassLens searchHeight = new GlassLens();
+    private float opacity = 1;
+    private final GlassLens pace=new GlassLens(), edge=new GlassLens(), size=new GlassLens(),
+        across=new GlassLens(), breadth=new GlassLens();
+    private long lastStep;
+    private double listTime;
+    private record StretchFrame(double time,double open,double bridge,double recoil,double reveal) {}
+    private final List<StretchFrame> openingFrames=new java.util.ArrayList<>();
+    private double rewind;
+    private boolean pushed;
+
+    private StretchFrame stretchFrame(boolean opening,double dt) {
+        if (opening) {
+            double p=pace.follow(1,11,1);
+            double b=Math.clamp(edge.follow(p<0.1?1:0,p<0.1?28:snapped?16:5.6,1),0,1.1);
+            // The trigger compresses when the panel pushes out and again when the neck breaks.
+            if (!pushed && p>0.02) {
+                pushed=true;
+                breadth.kick(0.5);
+            }
+            double recoil=Math.round(breadth.follow(0,4/Math.sqrt(6),0.999)*128)/128.0;
+            if (p>0.85) listTime+=dt;
+            // Keep the actual path, but never accumulate frames while the popup is idle.
+            double shown=Math.min(rows(),items.size())*0.06+0.22;
+            if (openingFrames.isEmpty() || openingFrames.getLast().open()<0.995 ||
+                    openingFrames.getLast().bridge()>0.02 || openingFrames.getLast().reveal()<shown) {
+                rewind+=dt;
+                openingFrames.add(new StretchFrame(rewind,p,b,recoil,listTime));
+            }
+            return new StretchFrame(rewind,p,b,recoil,listTime);
+        }
+        rewind=Math.max(0,rewind-dt*26/11);
+        while (openingFrames.size()>1 && openingFrames.get(openingFrames.size()-2).time()>=rewind)
+            openingFrames.removeLast();
+        if (openingFrames.isEmpty() || rewind==0) return new StretchFrame(0,0,0,0,0);
+        var a=openingFrames.size()==1?new StretchFrame(0,0,0,0,0):openingFrames.get(openingFrames.size()-2);
+        var b=openingFrames.getLast();
+        double t=(rewind-a.time())/Math.max(0.0001,b.time()-a.time());
+        return new StretchFrame(rewind,a.open()+(b.open()-a.open())*t,
+                a.bridge()+(b.bridge()-a.bridge())*t,a.recoil()+(b.recoil()-a.recoil())*t,a.reveal()+(b.reveal()-a.reveal())*t);
+    }
+    private boolean landed, joined, snapped;
+
+    private boolean grows() { return kind==Kind.MENU; }
+    private boolean morphs() { return kind==Kind.POPOVER || kind==Kind.ACCORDION; }
+    private boolean stretches() { return kind==Kind.SELECT || kind==Kind.DROPDOWN; }
+    private String completion = "";
+    private String category = "";
+
+    public GlassPopup(Screen parent, AbstractWidget anchor, Kind kind, List<String> items, IntConsumer action) {
+        super(anchor.getMessage());
+        this.parent = parent;
+        this.anchor = anchor;
+        this.kind = kind;
+        this.items = List.copyOf(items);
+        this.action = action;
+        if (kind==Kind.ACCORDION) for (String item:items) faces.add(new AccordionFace(item));
+    }
+
+    public static GlassButton trigger(int x,int y,int width,Component label,Kind kind,List<String> items,IntConsumer action) {
+        return trigger(x,y,width,label,kind,items,action,"");
+    }
+
+    public static GlassButton search(int x,int y,int width,Component label,String category,List<String> items,IntConsumer action) {
+        return trigger(x,y,width,label,Kind.SEARCH,items,action,category);
+    }
+
+    private static GlassButton trigger(int x,int y,int width,Component label,Kind kind,List<String> items,IntConsumer action,String category) {
+        return new GlassButton(x,y,width,kind==Kind.MENU || kind==Kind.POPOVER || kind==Kind.ACCORDION?24:20,label,()->{}) {
+            @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+                if (Minecraft.getInstance().gui.screen() instanceof GlassPopup p && p.anchor==this
+                        && (p.grows() || p.morphs() || p.stretches())) return;
+                if (kind!=Kind.SEARCH) {
+                    super.extractWidgetRenderState(gui);
+                    return;
+                }
+                var mc = Minecraft.getInstance();
+                if (mc.gui.screen() instanceof GlassPopup popup && popup.anchor==this) return;
+                Glass.droplet(gui,getX(),getY()-2,getWidth(),24,0);
+                searchIcon(gui,getX()+11,getY()+10);
+                gui.text(mc.font,label,getX()+22,getY()+6,Glass.muted(0xff515867),false);
+                handleCursor(gui);
+            }
+            @Override protected void contents(GuiGraphicsExtractor gui) {
+                if (kind!=Kind.SELECT) {
+                    super.contents(gui);
+                    return;
+                }
+                var font = Minecraft.getInstance().font;
+                gui.text(font,font.plainSubstrByWidth(getMessage().getString(),getWidth()-30),getX()+10,getY()+6,Glass.ink());
+                gui.centeredText(font,"⌄",getRight()-12,getY()+5,Glass.ink());
+            }
+            @Override protected void activate() {
+                var mc = Minecraft.getInstance();
+                var popup=new GlassPopup(mc.gui.screen(),this,kind,items,index->{
+                    if (kind==Kind.SELECT) setMessage(Component.literal(items.get(index)));
+                    action.accept(index);
+                });
+                popup.category=category;
+                mc.gui.setScreen(popup);
+            }
+        };
+    }
+
+    private static void searchIcon(GuiGraphicsExtractor g,int x,int y) {
+        g.text(Minecraft.getInstance().font,"○",x-4,y-5,Glass.muted(0xff4b5261),false);
+        for (int i=0;i<3;i++) g.fill(x+1+i,y+1+i,x+2+i,y+2+i,Glass.muted(0xff4b5261));
+    }
+
+    boolean lightBackground() { return parent instanceof Glass.LightBackground; }
+
+    private int header() { return morphs()?18:kind==Kind.SEARCH || kind==Kind.DIALOG?24:0; }
+    private boolean list() { return kind==Kind.SELECT || kind==Kind.DROPDOWN || kind==Kind.MENU || kind==Kind.SEARCH; }
+    private int padding() { return morphs()?8:list()?3:6; }
+    private int pitch() { return kind==Kind.POPOVER?26:kind==Kind.ACCORDION?34:list() && input==null?20:22; }
+    private int rows() { return Math.max(1,(h-2*padding()-header()+(morphs()?6:0))/pitch()); }
+
+    @Override protected void init() {
+        start = lastStep = System.nanoTime();
+        if (closing==0 && stretches()) {
+            openingFrames.clear();
+            joined=snapped=pushed=false;
+            rewind=0;
+        }
+        if (closing==0) {
+            // glass-popup.tsx skips motion when the state change came from a key.
+            boolean snap=(grows() || stretches() || morphs()) && minecraft.getLastInputType().isKeyboard();
+            for (GlassLens s : List.of(pace,edge,size,across,breadth)) s.place(snap?1:0);
+            if (snap && stretches()) {
+                edge.place(0);
+                breadth.place(0);
+                pushed=true;
+            }
+            if (morphs()) {
+                breadth.place(0);
+                if (!snap) breadth.kick(1);
+            }
+            if (snap) start-=1_000_000_000L;
+            opacity=snap?1:0;
+            listTime=snap?99:0;
+        }
+        w = Math.min(width-16,Math.max(anchor.getWidth(),kind==Kind.DIALOG?200:144));
+        h = Math.min(height-20,2*padding()+header()+pitch()*Math.min(6,items.size())-(morphs()?6:0));
+        closedHeight=h;
+        if (kind==Kind.DROPDOWN || grows()) w=Math.min(width-16,88);
+        x = Math.clamp(anchor.getX()+(kind==Kind.DROPDOWN?(anchor.getWidth()-w)/2:0),8,width-w-8);
+        int gap=grows()?4:6;
+        y = anchor.getBottom()+gap;
+        if (y+h>height-8) y = anchor.getY()-h-gap;
+        if (morphs()) y=anchor.getY()+(anchor.getHeight()-h)/2;
+        if (kind==Kind.DIALOG) {
+            w = Math.min(width-16,224);
+            h = 68+Math.max(0,items.size()>2?items.size()-1:0)*29;
+            x = (width-w)/2;
+            y = (height-h)/2;
+        }
+        y = Math.clamp(y,8,height-h-8);
+        if (kind==Kind.SEARCH) {
+            x = anchor.getX();
+            y = anchor.getY()-2;
+            w = anchor.getWidth();
+            searchHeight.place(24);
+            input = addRenderableWidget(new GlassInput(x+14,y+2,w-14,title,this::filter) {
+                @Override public void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+                    searchIcon(gui,GlassPopup.this.x+11,getY()+4);
+                    boolean suggest=!completion.isEmpty() && getCursorPosition()==query.length();
+                    int end=getX()+font.width(query);
+                    drawText(gui);
+                    if (suggest && end<getRight()) {
+                        gui.enableScissor(end,getY()-3,getRight(),getY()+12);
+                        Glass.pill(gui,end,getY()-2,font.width(completion),12,Glass.dark()?0x21ffffff:0x21000000);
+                        gui.text(font,completion,end,getY(),Glass.panelText(),false);
+                        if (!category.isEmpty()) gui.text(font," — "+category,end+font.width(completion),getY(),Glass.muted(0xff858585),false);
+                        gui.disableScissor();
+                    }
+                    if (!matches.isEmpty()) gui.text(font,"◆",getRight()+9,getY(),Glass.muted(0xff303544),false);
+                }
+
+                @Override public void onClick(MouseButtonEvent event,boolean twice) {
+                    if (event.x()<getRight()+2) super.onClick(event,twice);
+                }
+            });
+            input.setTextColor(Glass.muted(0xff151921));
+            input.setTextShadow(false);
+            input.setHint(title.copy().withStyle(net.minecraft.network.chat.Style.EMPTY.withColor(Glass.dark()?0xdfdfdf:0x515867)));
+            input.setValue(query);
+            setInitialFocus(input);
+        }
+        filter(query);
+    }
+
+    private void filter(String term) {
+        query = term;
+        first = highlight = 0;
+        matches = input!=null && term.isEmpty()?List.of():java.util.stream.IntStream.range(0,items.size())
+            .filter(i->items.get(i).toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT))).boxed().toList();
+        if (input!=null) {
+            h = term.isEmpty()?24:Math.min(height-8,30+22*Math.clamp(matches.size(),1,6));
+            y = Math.clamp(anchor.getY()-2,4,height-4-h);
+            input.setY(y+8);
+        }
+        layout();
+    }
+
+    private void layout() {
+        for (var child : List.copyOf(children())) if (child!=input) removeWidget(child);
+        if (input!=null) {
+            String best = matches.isEmpty()?"":items.get(matches.get(highlight));
+            completion = best.regionMatches(true,0,query,0,query.length())?best.substring(query.length()):"";
+        }
+        if (kind==Kind.DIALOG) {
+            int bw = items.size()==2?(w-19)/2:w-14;
+            for (int i=0;i<items.size();i++) {
+                int index = i;
+                int left = x+7+(items.size()==2?i*(bw+5):0);
+                int top = y+37+(items.size()>2?(items.size()-1-i)*29:0);
+                var row = addRenderableWidget(new GlassButton(left,top,bw,24,Component.literal(items.get(i)),()->choose(index)) {
+                    @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+                        boolean solid = index==items.size()-1;
+                        int alpha = Math.round(opacity*(solid?255:isHighlighted()?38:26));
+                        int shrink = held?2:0;
+                        Glass.pill(gui,getX()+shrink,getY(),getWidth()-2*shrink,24,(alpha<<24)|(solid?(Glass.dark()?0x0091ff:0x0088ff):Glass.panelInk()));
+                        gui.text(font,getMessage(),getX()+(getWidth()-font.width(getMessage()))/2,getY()+8,
+                            (Math.round(opacity*255)<<24)|(solid?0xffffff:Glass.panelInk()),false);
+                        handleCursor(gui);
+                    }
+                });
+                if (i==0) setFocused(row);
+            }
+            return;
+        }
+        if (kind==Kind.ACCORDION) {
+            for (int n=first;n<Math.min(matches.size(),first+rows());n++) {
+                int index=matches.get(n);
+                var face=faces.get(index);
+                var row=addRenderableWidget(new GlassButton(x+8,y+26,1,28,Component.literal(face.label),()->choose(index)) {
+                    @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+                        face.draw(gui,this);
+                        handleCursor(gui);
+                    }
+                });
+                if (n==highlight) setFocused(row);
+            }
+            positionCards();
+            return;
+        }
+        int top = y+padding()+header();
+        int rowHeight=20;
+        for (int n=first;n<matches.size() && top+rowHeight<=y+h-padding();n++) {
+            int index = matches.get(n);
+            int order = n-first;
+            String text = items.get(index);
+            int rowWidth=w-2*padding();
+            var row = addRenderableWidget(new GlassButton(x+padding(),top,rowWidth,rowHeight,Component.literal(text),()->choose(index)) {
+                @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+                    double visible = input!=null ? 1 : stretches() ?
+                        opacity*GlassLens.smooth(0,0.22,listTime-order*0.06) : opacity;
+                    if (visible<0.015) return;
+                    int alpha = (int)Math.round(visible*255);
+                    int rise = stretches()?(int)Math.round(4*(1-visible)):0;
+                    if (kind==Kind.POPOVER) {
+                        int shade=(int)(visible*(isHovered()?38:26));
+                        Glass.pill(gui,getX(),getY(),getWidth(),20,(shade<<24)|Glass.panelInk());
+                        Glass.centered(gui,font,getMessage(),getX()+getWidth()/2,getY()+6,(alpha<<24)|Glass.panelInk());
+                        handleCursor(gui);
+                        return;
+                    }
+                    // The popup owns the glass. Its options only paint a flat highlight.
+                    if (input==null && isHighlighted() || input!=null
+                            && !matches.isEmpty() && matches.get(highlight)==index) {
+                        Glass.pill(gui,getX(),getY()+rise,getWidth(),20,
+                            ((int)(visible*24)<<24)|(Glass.dark() || input==null && !Glass.light()?0xffffff:0));
+                    }
+                    var label = getMessage();
+                    if (kind==Kind.SELECT && anchor.getMessage().getString().equals(label.getString()))
+                        label = label.copy().withStyle(net.minecraft.ChatFormatting.BOLD);
+                    if (input!=null) {
+                        gui.text(font,"◆",getX()+9,getY()+6,Glass.panelText(),false);
+                        int right=getRight()-8-font.width(category);
+                        if (right>getX()+30+font.width(label)) gui.text(font,category,right,getY()+6,Glass.muted(0xff787878),false);
+                    }
+                    gui.text(font,label,getX()+(input==null?7:25),getY()+6+rise,
+                        (alpha<<24)|(input==null?Glass.ink()&0xffffff:Glass.panelInk()),false);
+                    handleCursor(gui);
+                }
+            });
+            if (n==highlight && input==null) setFocused(row);
+            top += pitch();
+        }
+    }
+
+    // The popover follows the sum of the animated heights. The same bounds
+    // drive mouse picking, including while one card replaces another.
+    private void positionCards() {
+        double extra=0;
+        long now=System.nanoTime();
+        for (int i=0;i<children().size();i++) {
+            var face=faces.get(matches.get(first+i));
+            face.step(now);
+            extra+=face.height()-28;
+        }
+        cardHeight=Math.min(height-16,closedHeight+extra);
+        cardTop=Math.clamp(anchor.getY()+(anchor.getHeight()-cardHeight)/2,8,height-8-cardHeight);
+        h=(int)Math.round(cardHeight);
+        y=(int)Math.round(cardTop);
+        double top=cardTop+26;
+        for (int i=0;i<children().size();i++) {
+            var face=faces.get(matches.get(first+i));
+            var row=(AbstractWidget)children().get(i);
+            face.top=(float)top;
+            row.setY(Math.round(face.top));
+            row.setWidth(Math.min(w-16,Math.round(face.width())));
+            row.setHeight(Math.round(face.height()));
+            top+=face.height()+6;
+        }
+    }
+
+    private final class AccordionFace {
+        final String label, detail;
+        boolean open;
+        long start, last;
+        float top;
+        double from, amount, elapsed, duration, factor=1;
+        double heading=1, content, oldHeading, oldContent;
+
+        AccordionFace(String item) {
+            String[] parts=item.split("\\n",2);
+            label=parts[0];
+            detail=parts.length>1?parts[1]:label;
+        }
+        void change(boolean value) {
+            // Mirror head() in glass-accordion.tsx. Reversing an unfinished
+            // transition shortens the return by the distance already travelled.
+            double target=value?1:0;
+            boolean reverse=elapsed<duration && Math.abs(target-from)<1e-6;
+            factor=reverse?Math.clamp(eased()*factor+1-factor,0,1):1;
+            duration=450*factor;
+            elapsed=0;
+            from=amount;
+            oldHeading=heading;
+            oldContent=content;
+            open=value;
+            start=last=System.nanoTime();
+        }
+
+        private double eased() {
+            return duration<=0?1:GlassLens.bezier(elapsed/duration,0.645,0.045,0.355,1);
+        }
+
+        void step(long now) {
+            if (start==0) return;
+            // WebGL drives the dimensions with a capped dt. CSS opacity and
+            // translation continue to follow wall time, even on a slow frame.
+            elapsed+=Math.min(1000.0/30,(now-last)*1e-6);
+            last=now;
+            double age=(now-start)*1e-6;
+            amount=from+((open?1:0)-from)*eased();
+            double labelTime=GlassLens.easeOut(open?age/150:(age-200)/300);
+            double detailTime=GlassLens.easeOut(open?(age-150)/400:age/150);
+            heading=oldHeading+((open?0:1)-oldHeading)*labelTime;
+            content=oldContent+((open?1:0)-oldContent)*detailTime;
+            if (elapsed>=duration && age>=550) start=0;
+        }
+
+        float height() { return (float)(28+12*amount); }
+        float width() {
+            double closed=43+font.width(label)*0.72;
+            return (float)(closed+(28+font.width(detail)-closed)*amount);
+        }
+
+        void draw(GuiGraphicsExtractor gui,AbstractWidget row) {
+            int x=row.getX();
+            float wide=Math.min(w-16,width()), tall=height();
+            Glass.accordionCard(gui,x,top,wide,tall,opacity);
+            gui.enableScissor(x,(int)Math.floor(top),x+(int)Math.ceil(wide),(int)Math.ceil(top+tall));
+            var pose=gui.pose();
+            if (heading*opacity>0.015) {
+                float alpha=(float)(heading*opacity);
+                pose.pushMatrix();
+                pose.translate(x,top+14).scale((float)(0.9+0.1*heading));
+                Glass.accordionPlus(gui,alpha);
+                pose.translate(27,-3.5f).scale(0.8f);
+                gui.text(font,label,0,0,(Math.round(alpha*255)<<24)|Glass.panelInk(),false);
+                pose.popMatrix();
+            }
+            if (content*opacity>0.015) {
+                pose.pushMatrix();
+                pose.translate(x+14,top+16+(float)(8*(1-content)));
+                gui.text(font,detail,0,0,((int)(content*opacity*255)<<24)|Glass.panelInk(),false);
+                pose.popMatrix();
+            }
+            gui.disableScissor();
+        }
+    }
+
+    private void choose(int index) {
+        if (closing!=0) return;
+        if (kind==Kind.ACCORDION) {
+            if (expanded==index) return;
+            if (expanded>=0) faces.get(expanded).change(false);
+            expanded=index;
+            faces.get(index).change(true);
+            highlight=index;
+            action.accept(index);
+        } else {
+            picked = index;
+            onClose();
+        }
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor gui) {
+        extractBackgroundScreen(gui,parent);
+        gui.nextStratum();
+        if (kind==Kind.DIALOG) gui.fill(0,0,width,height,(int)(dialogOpacity()*77)<<24);
+    }
+
+    private float dialogOpacity() {
+        float u = Math.clamp((System.nanoTime()-(closing==0?start:closing))/(closing==0?200000000f:150000000f),0,1);
+        return closing==0?1-(1-u)*(1-u):closeFrom*(1-u)*(1-u)*(1-u);
+    }
+
+    private void dialog(GuiGraphicsExtractor gui) {
+        opacity = dialogOpacity();
+        double t = (System.nanoTime()-start)*1e-9;
+        double response = t>=0.6?1:1-Math.exp(-9.6*t)*(Math.cos(12.8*t)+0.75*Math.sin(12.8*t));
+        float scale = closing==0?(float)(0.92+0.08*response):0.97f+0.03f*opacity;
+        float cx = x+w/2f, cy = y+h/2f;
+        gui.pose().pushMatrix();
+        gui.pose().translate(cx,cy).scale(scale,scale).translate(-cx,-cy);
+        Glass.pane(gui,x,y,w,h,opacity,19);
+        gui.text(font,title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+11,y+13,
+            (Math.round(opacity*255)<<24)|Glass.panelInk(),false);
+        super.extractRenderState(gui);
+        gui.pose().popMatrix();
+    }
+
+    private void search(GuiGraphicsExtractor gui) {
+        int goal = closing==0?h:24;
+        boolean grow = goal>searchHeight.position();
+        double mass = grow?7:4, k = grow?586:307;
+        int visible = (int)Math.round(searchHeight.follow(goal,Math.sqrt(k/mass),132/(2*Math.sqrt(k*mass))));
+        Glass.droplet(gui,x,y,w,visible,0);
+        gui.enableScissor(x,y,x+w,y+visible);
+        if (visible>25) gui.fill(x+8,y+24,x+w-8,y+25,Glass.dark()?0x18ffffff:0x18000000);
+        if (matches.isEmpty() && !query.isEmpty()) gui.text(font,"—",x+w/2-3,y+32,Glass.muted(0xff474b54),false);
+        super.extractRenderState(gui);
+        gui.disableScissor();
+    }
+
+    private record Axis(double mid,double half) {}
+
+    // glass-popup.tsx: the leading edge and the size follow independent springs.
+    private static Axis axis(double c0,double h0,double c1,double h1,double e,double s) {
+        double dh=h1-h0;
+        double weight=Math.clamp(Math.abs(c1-c0)/Math.max(Math.abs(dh),1),0,1);
+        double q=e+(s-e)*weight;
+        return new Axis(c0+(c1-c0)*e+weight*Math.signum(c1-c0)*dh*(e-q),Math.max(h0+dh*q,0.5));
+    }
+
+    private double menuStep(GlassLens spring,double period,double bounce) {
+        return closing==0?spring.follow(1,2*Math.PI/period,1-bounce):spring.follow(0,2*Math.PI/0.56,0.9);
+    }
+
+    private void panel(GuiGraphicsExtractor gui,double cx,double cy,double hw,double hh,double r,double frost) {
+        int pw=Math.max(1,(int)Math.round(hw*2)), ph=Math.max(1,(int)Math.round(hh*2));
+        var pose=gui.pose();
+        pose.pushMatrix();
+        pose.translate((float)(cx-hw),(float)(cy-hh)).scale((float)(hw*2/pw),(float)(hh*2/ph));
+        Glass.panel(gui,pw,ph,(float)r,(float)frost);
+        pose.popMatrix();
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor gui) {
+        if (kind==Kind.ACCORDION) positionCards();
+        if (kind==Kind.DIALOG) { dialog(gui); return; }
+        if (input!=null) { search(gui); return; }
+        long now=System.nanoTime();
+        double dt=Math.min(1.0/30,(now-lastStep)*1e-9), elapsed=(now-start)*1e-9;
+        lastStep=now;
+        boolean opening=closing==0;
+        double ax=anchor.getX()+anchor.getWidth()/2.0, ay=anchor.getY()+anchor.getHeight()/2.0;
+        double aw=anchor.getWidth()/2.0, ah=anchor.getHeight()/2.0;
+        double cx=x+w/2.0, cy=y+h/2.0;
+        if (kind==Kind.ACCORDION) cy=cardTop+cardHeight/2;
+        double mx=cx,my=cy,hw=w/2.0,hh=kind==Kind.ACCORDION?cardHeight/2:h/2.0;
+        double radius=12,zoom=1,ride=0,blur=0,away=1;
+        double p, frost, bridge=0, recoil=0;
+        if (grows()) {
+            p=menuStep(pace,0.94,0.18);
+            Axis X=axis(ax,aw,cx,hw,menuStep(across,0.54,0.28),menuStep(breadth,0.58,0.2));
+            Axis Y=axis(ay,ah,cy,hh,menuStep(edge,0.43,0.47),menuStep(size,0.33,0));
+            mx=X.mid; hw=X.half; my=Y.mid; hh=Y.half;
+            double half=Math.min(hw,hh);
+            radius=Math.min(half,half+(12-half)*GlassLens.smooth(0.55,0.85,p));
+            away=GlassLens.smooth(0.01,0.12,p);
+            frost=GlassLens.smooth(0,0.3,p);
+            double follows=GlassLens.smooth(0.3,0.7,p);
+            opacity=(float)(opening?follows:Math.min(follows,Math.max(0,opacity-dt/0.12)));
+            zoom=1+0.22*Math.pow(1-Math.clamp((p-0.45)/0.55,0,1),1.5);
+            ride=Math.signum(cy-ay)*(zoom-1)*(h-6)/2;
+            blur=4*(1-opacity);
+        } else if (morphs()) {
+            boolean launch=opening && elapsed>=0.1;
+            p=pace.follow(launch?1:0,opening?30:14,1);
+            double cross=across.follow(launch?1:0,opening?16:14,opening?0.58:1);
+            double calm=size.follow(launch?1:0,opening?12:14,1);
+            double fall=edge.follow(opening && elapsed>=0.2?1:0,opening?9:14,1);
+            hw=aw+(hw-aw)*cross;
+            hh=ah+(hh-ah)*p;
+            mx=ax+(cx-ax)*cross;
+            // GlassPopover defaults to from="bottom". The throw acts on the
+            // trigger, then the panel returns to its centre on a separate spring.
+            ay-=40*breadth.follow(0,17.5/Math.sqrt(8),0.6);
+            my=ay+(cy-ay)*p+30*Math.max(0,p-fall);
+            double half=Math.min(hw,hh);
+            radius=half+(13-half)*GlassLens.smooth(0.3,1,calm);
+            away=GlassLens.smooth(0,0.02,p);
+            frost=GlassLens.smooth(0,0.05,calm);
+            double follows=GlassLens.smooth(0,0.75,calm);
+            opacity=(float)(opening?follows:Math.min(follows,Math.max(0,opacity-dt/0.12)));
+            zoom=Math.clamp(Math.sqrt(4*hw*hh/(w*(kind==Kind.ACCORDION?cardHeight:h))),0.1,1.5);
+            ride=my-cy;
+            blur=2.75*(1-opacity);
+        } else {
+            var frame=stretchFrame(opening,dt);
+            p=frame.open();
+            listTime=frame.reveal();
+            int dir=cy>ay?1:-1;
+            double rim=ay+dir*ah, nearEnd=cy-dir*hh, farEnd=cy+dir*hh;
+            double b=frame.bridge();
+            bridge=b;
+            double near=rim-dir*3+(nearEnd-dir*5.5*b-rim+dir*3)*GlassLens.smooth(0,0.3,p);
+            double far=rim-dir*0.5+(farEnd-rim+dir*0.5)*p;
+            my=(near+far)/2;
+            hh=Math.max(0.5,Math.abs(far-near)/2);
+            recoil=frame.recoil();
+            hw=(aw*0.6+(hw-aw*0.6)*p)*(1-0.012*recoil);
+            mx=ax+(cx-ax)*p;
+            radius=Math.min(Math.min(hw,hh),12*(1+0.8*b));
+            // The expanding list has the card material even while attached.
+            frost=1;
+            opacity=opening?1:(float)Math.max(0,opacity-dt/0.07);
+            double small=1-GlassLens.smooth(2,2.4,aw/ah);
+            double softness=(25-18*small)*b*GlassLens.smooth(0,45,dir*(far-rim));
+            boolean connected=softness>2*Math.max(0,dir*(near-rim)-3.5*b*GlassLens.smooth(0,0.6,p)+recoil);
+            if (opening && joined && !connected && !snapped) {
+                snapped=true;
+                breadth.kick(1);
+            }
+            joined=connected;
+        }
+        landed=!opening && (stretches()?rewind<=0:morphs()?Math.max(p,Math.max(across.position(),size.position()))<0.004:
+            p<=0.012 && Math.abs(pace.speed())<=0.15);
+        if (stretches()) {
+            if (landed) Glass.button(gui,anchor.getX(),anchor.getY(),anchor.getWidth(),anchor.getHeight());
+            else Glass.popup(gui,anchor,mx,my,hw,hh,radius,recoil,bridge,p);
+            if (anchor instanceof GlassButton button) button.contents(gui);
+        } else panel(gui,mx,my,hw,hh,radius,frost);
+        if (away<0.99) {
+            Glass.centered(gui,font,title,(int)ax,(int)ay-4,((int)((1-away)*255)<<24)|(Glass.ink()&0xffffff));
+            Glass.soften(gui,(int)(ax-aw),(int)(ay-ah),(int)(2*aw),(int)(2*ah),1.5*away);
+        }
+        if (opacity<0.015 || hh<1) return;
+        int left=(int)Math.floor(mx-hw), top=(int)Math.floor(my-hh);
+        int right=(int)Math.ceil(mx+hw), bottom=(int)Math.ceil(my+hh);
+        gui.enableScissor(left,top,right,bottom);
+        gui.pose().pushMatrix();
+        gui.pose().translate((float)cx,(float)(cy+ride)).scale((float)zoom).translate((float)-cx,(float)-cy);
+        if (morphs()) gui.text(font,title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
+            x+10,y+10,(Math.round(opacity*255)<<24)|Glass.panelInk(),false);
+        super.extractRenderState(gui);
+        gui.pose().popMatrix();
+        // The list can still be zoomed after its blur has reached zero.
+        if (blur>=0.25 || Math.abs(zoom-1)>0.0005 || Math.abs(ride)>0.5)
+            Glass.soften(gui,left,top,right-left,bottom-top,blur,radius);
+        gui.disableScissor();
+    }
+
+    @Override public void mouseMoved(double mx,double my) {
+        super.mouseMoved(mx,my);
+        if (input!=null && mx>=x && mx<x+w && my>=y+27 && my<y+searchHeight.position()-3) {
+            int n = first+(int)((my-y-27)/pitch());
+            if (n<matches.size() && highlight!=n) {
+                highlight = n;
+                layout();
+            }
+        }
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
+        if (closing!=0) return true;
+        if (input!=null && e.y()>=y+searchHeight.position() && e.y()<y+h) return true;
+        if (e.x()<x || e.x()>=x+w || e.y()<y || e.y()>=y+h) {
+            onClose();
+            return true;
+        }
+        return super.mouseClicked(e,twice);
+    }
+
+    @Override public boolean mouseScrolled(double mx,double my,double sx,double sy) {
+        first = Math.clamp(first+(sy<0?1:-1),0,Math.max(0,matches.size()-rows()));
+        layout();
+        return true;
+    }
+
+    @Override public boolean keyPressed(KeyEvent e) {
+        if (closing!=0) return true;
+        if (kind==Kind.DIALOG) return super.keyPressed(e);
+        if (input!=null && !completion.isEmpty() && input.getCursorPosition()==query.length()
+                && (e.isRight() || e.key()==com.mojang.blaze3d.platform.InputConstants.KEY_TAB)) {
+            input.setValue(query+completion);
+            return true;
+        }
+        if (input!=null && e.key()==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && !query.isEmpty()) {
+            input.setValue("");
+            return true;
+        }
+        if (e.isUp() || e.isDown()) {
+            if (matches.isEmpty()) return true;
+            highlight = Math.floorMod(highlight+(e.isUp()?-1:1),matches.size());
+            first = Math.clamp(first,Math.max(0,highlight-rows()+1),highlight);
+            layout();
+            return true;
+        }
+        if (input!=null && e.isSelection() && e.key()!=com.mojang.blaze3d.platform.InputConstants.KEY_SPACE && !matches.isEmpty()) {
+            choose(matches.get(highlight));
+            return true;
+        }
+        return super.keyPressed(e);
+    }
+
+    private float closeFrom;
+    public boolean closing() { return closing!=0; }
+    @Override public void onClose() {
+        if (closing!=0) return;
+        if ((grows() || stretches() || morphs()) && minecraft.getLastInputType().isKeyboard()) {
+            if (anchor instanceof GlassButton button) button.motion.popupReturned(false);
+            minecraft.gui.setScreen(parent);
+            if (picked>=0) action.accept(picked);
+            return;
+        }
+        closeFrom = kind==Kind.DIALOG?dialogOpacity():opacity;
+        closing = System.nanoTime();
+    }
+
+    @Override public void tick() {
+        if (closing!=0 && (grows() || morphs() || stretches() ? landed :
+                System.nanoTime()-closing>=(kind==Kind.DIALOG?150000000L:220000000L))) {
+            if ((grows() || stretches() || morphs()) && anchor instanceof GlassButton button)
+                button.motion.popupReturned(!morphs());
+            minecraft.gui.setScreen(parent);
+            if (picked>=0) action.accept(picked);
+        }
+    }
+}
