@@ -19,6 +19,7 @@ public final class Glass {
 
     private static volatile GlassStyle defaults = GlassStyle.CLEAR;
     private static final ThreadLocal<GlassStyle> local = new ThreadLocal<>();
+    private static final java.util.List<GlassQuad> pendingTextLenses = new java.util.ArrayList<>();
 
     public static GlassStyle defaultStyle() { return defaults; }
 
@@ -134,6 +135,28 @@ public final class Glass {
 
     public static void droplet(GuiGraphicsExtractor gui,int x,int y,int width,int height,double separation) {
         surface(gui,x,y,width,height,GlassQuad.FIELD-(float)Math.clamp(separation,0,1.06),1,0,0,0,0,0);
+    }
+
+    /** Queues a button text-refraction overlay so all buttons share a single foreground copy per screen. */
+    public static void queueTextLens(GlassQuad quad) {
+        if (quad != null && pendingTextLenses.size() < 256) {
+            pendingTextLenses.add(quad);
+        }
+    }
+
+    /** Submits all queued button text-refraction overlays in one foreground stratum pass. */
+    public static void flushTextLenses(GuiGraphicsExtractor gui) {
+        if (pendingTextLenses.isEmpty()) return;
+        gui.nextStratum();
+        var state = ((GuiAccess) gui).liquidglass$state();
+        for (int i = 0; i < pendingTextLenses.size(); i++) {
+            state.addGuiElement(pendingTextLenses.get(i));
+        }
+        pendingTextLenses.clear();
+    }
+
+    public static void clearTextLenses() {
+        pendingTextLenses.clear();
     }
 
     static void badge(GuiGraphicsExtractor gui,int x,int y,int width,int height,float hitX,float hitY,float light) {

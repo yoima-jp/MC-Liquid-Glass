@@ -303,6 +303,7 @@ void main() {
     }
     bool popup = slider.x==-17.0;
     bool badge = slider.x==-15.0;
+    bool textLens = slider.x==-24.0;
     bool field = slider.x<=-21.0 && slider.x>-23.0;
     bool action = field || (slider.x<=-11.0 && slider.x>-13.0);
     if (slider.x == -20.0) {
@@ -417,13 +418,14 @@ void main() {
         stretch += abs(slider.y) * vec2(1.0, -0.45);
         base = track(q / unit, extent.x, slider.x, devicePx);
     } else {
-        halfLens = (extent * (1.0 + min(0.08, 3.0 / halfSize.x) * p) + 9.6 * motion.yz) * vec2(slider.x <= -2.0 ? 1.0 : -slider.x, slider.y);
+        float btnSx = textLens ? max(hit.x, 0.5) : (slider.x <= -2.0 ? 1.0 : -slider.x);
+        halfLens = (extent * (1.0 + min(0.08, 3.0 / halfSize.x) * p) + 9.6 * motion.yz) * vec2(btnSx, slider.y);
         halfLens /= grow;
         unit *= grow;
         devicePx /= grow;
         radius = min(halfLens.x, halfLens.y) - 0.25 * grow / unit;
         if (field) radius=min(radius,12.0/unit);
-        if (slider.x <= -2.0 && !action && !badge) radius = min(radius, 9.0/unit);
+        if (slider.x <= -2.0 && !action && !badge && !textLens) radius = min(radius, 9.0/unit);
     }
 
     vec2 local = (q / unit - center) / stretch;
@@ -518,11 +520,12 @@ void main() {
         outside = mix(outside, vec4(0.196, 0.569, 1.0, 1.0), ring);
     }
     if (mask <= 0.0) {
+        if (textLens) discard;
         fragColor = outside * motion.a;
         return;
     }
 
-    float bevel = mix(lens || badge ? 33.6 : isSlider ? 28.56 : toggle ? 21.42 : 50.4, 62.0*optics, pc);
+    float bevel = textLens ? 36.0 : mix(lens || badge ? 33.6 : isSlider ? 28.56 : toggle ? 21.42 : 50.4, 62.0*optics, pc);
     float h = lensHeight(dist, bevel);
     vec2 grad = (vec2(lensHeight(dx, bevel), lensHeight(dy, bevel)) - h) / 1.25;
     vec3 normal = normalize(vec3(-grad * 42.0, 1.0));
@@ -534,6 +537,28 @@ void main() {
     // Keep the wider fold from splitting thin lettering into RGB stripes.
     vec2 split = bend * (strongRefraction != 0 ? 0.012 : 0.042) * clear;
     vec3 glass;
+    if (textLens) {
+        // Subtle horizontal refraction and chromatic dispersion only at the left/right edges
+        // where overflowing button labels scroll in and out of the glass capsule.
+        if (style.z <= 0.001) discard;
+        float sideSpan = max(halfLens.y * 1.2, 1.0);
+        float sideDist = max(halfLens.x - abs(local.x), 0.0);
+        float sideT = clamp(1.0 - sideDist / sideSpan, 0.0, 1.0);
+        float sideZone = smoothstep(0.0, 1.0, sideT * sideT);
+        float alpha = mask * sideZone * clamp(hit.y, 0.0, 1.0) * min(style.z, 1.0) * motion.a;
+        if (alpha <= 0.002) discard;
+        vec2 horizBend = vec2(bend.x * 0.65, bend.y * 0.15);
+        vec2 at = horizBend / devicePx;
+        vec2 dispersion = vec2(horizBend.x * 0.14, 0.0) / devicePx;
+        vec2 blur = vec2(1.4 * sideZone / devicePx, 0.0);
+        vec3 refracted = vec3(0.0);
+        for (int i = -1; i <= 1; i++) {
+            vec2 uv = at + float(i) * blur;
+            refracted += vec3(readScene(uv + dispersion).r, readScene(uv).g, readScene(uv - dispersion).b) / 3.0;
+        }
+        fragColor = vec4(clamp(refracted, 0.0, 1.0) * alpha, alpha);
+        return;
+    }
     if (tab) {
         vec2 at = bend + local/(1.0+0.12*pc*h)-local;
         vec3 ink = vec3(tabInk((at+split)/devicePx),tabInk(at/devicePx),tabInk((at-split)/devicePx));

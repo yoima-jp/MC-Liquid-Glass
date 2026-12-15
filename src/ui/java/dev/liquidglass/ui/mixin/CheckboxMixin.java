@@ -1,4 +1,6 @@
-package dev.liquidglass.ui;
+package dev.liquidglass.ui.mixin;
+
+import dev.liquidglass.ui.*;
 
 import dev.liquidglass.GlassMotion;
 import org.spongepowered.asm.mixin.Unique;
@@ -18,8 +20,7 @@ abstract class CheckboxMixin {
     private void liquidglass$box(GuiGraphicsExtractor gui, GuiPipeline pipeline, Identifier sprite,
                                   int x, int y, int width, int height, int color) {
         var box = (Checkbox)(Object)this;
-        var screen = net.minecraft.client.Minecraft.getInstance().gui.screen();
-        liquidglass$motion.toggle(gui,x,y,height,true,screen!=null && screen.isDragging() && box.isFocused(),
+        liquidglass$motion.toggle(gui,x,y,height,true,MouseState.isLeftDown() && box.isHovered() && box.isFocused(),
             box.selected()?1:0,false,box.getAlpha()*(box.isActive()?1:0.4f));
         if (box.isHighlighted()) gui.fill(x+4,y+height-2,x+width-4,y+height-1,0xff76d0ff);
     }

@@ -42,6 +42,7 @@ abstract class Capture {
         }
         if (!Shots.isolated) return;
         if (state instanceof GlassQuad q) {
+            if (q.fraction() == GlassQuad.TEXT_LENS) { ci.cancel(); return; }
             var r = q.rect().transformMaxBounds(q.pose());
             if (Shots.name != null && Shots.name.startsWith("key") && q.mouseY() == 1) {
                 boolean down = Shots.name.equals("keyLight");

@@ -1,4 +1,6 @@
-package dev.liquidglass.ui;
+package dev.liquidglass.ui.mixin;
+
+import dev.liquidglass.ui.*;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;

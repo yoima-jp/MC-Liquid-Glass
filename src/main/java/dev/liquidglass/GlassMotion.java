@@ -21,6 +21,7 @@ public final class GlassMotion {
     private long lastFrame;
     private double stretch;
     private long pulseUntil, settleUntil;
+    private GlassQuad lastButtonQuad;
 
     // A popup hides the trigger, so its old press cannot decay while the panel is visible.
     public void popupReturned(boolean greet) {
@@ -115,6 +116,7 @@ public final class GlassMotion {
     }
 
     public void draw(GuiGraphicsExtractor gui, AbstractWidget widget, boolean highlighted, boolean held, double fraction) {
+        if (fraction < 0) lastButtonQuad = null;
         long now = System.nanoTime();
         if (lastFrame == 0) value.x = fraction;
         double dt = lastFrame == 0 ? 1.0 / 60 : Math.min((now - lastFrame) * 1e-9, 1.0 / 30);
@@ -188,15 +190,30 @@ public final class GlassMotion {
                 lightY=(float)Math.clamp(gui.mouseY()-widget.getY()-0.75*h,-ry,ry);
             }
         }
-        access.liquidglass$state().addGuiElement(new GlassQuad(rect, params.pose(), params.scissor(), bounds,
+        var quad = new GlassQuad(rect, params.pose(), params.scissor(), bounds,
             mx, my, fraction<0?(float)fraction:(float)value.x, (float)stretch, (float)press.x, dx, dy, sx, sy, (float)hoverX.x, (float)hoverY.x,
             lightX, lightY, (float)light.x, (float)glow.x, (float)spread.x, scale,
-            widget.getAlpha() * (active ? 1f : 0.4f),Glass.style()));
+            widget.getAlpha() * (active ? 1f : 0.4f),Glass.style());
+        access.liquidglass$state().addGuiElement(quad);
+        if (fraction == -1) lastButtonQuad = quad;
         if (fraction < 0) {
             // Only the content follows this matrix. The shader keeps the round ends of the glass.
             float cx = widget.getX() + w * 0.5f, cy = widget.getY() + h * 0.5f;
             gui.pose().translate(cx + dx, cy + dy).scale(scale * sx, scale * sy).translate(-cx, -cy);
         }
+    }
+
+    /** Builds a matching foreground text-refraction overlay quad for the last drawn standard button. */
+    public GlassQuad textLensQuad(float strength) {
+        GlassQuad q = lastButtonQuad;
+        if (q == null || strength <= 0f) return null;
+        return new GlassQuad(
+            q.rect(), q.pose(), q.scissorArea(), q.bounds(),
+            Short.MIN_VALUE, 0, GlassQuad.TEXT_LENS, 0, q.press(),
+            q.pullX(), q.pullY(), q.scaleX(), q.scaleY(),
+            q.hoverX(), q.hoverY(), q.scaleX(), strength,
+            0, 0, 0, q.grow(), q.opacity(), q.style()
+        );
     }
 
     private static final class Spring {
