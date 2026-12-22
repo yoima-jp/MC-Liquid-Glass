@@ -46,7 +46,7 @@ F8 と比較用の本家ページは標準で白背景です。F8 画面で F7 �
 - [本家の部品を操作する](comparison/original.html) には、ファイルを Chrome または Edge で開きます。HTML 単体で起動でき、サーバーは不要です。WebGL 2 を有効にしてください。1280×720 の固定配置なので、収まらない場合はブラウザーを縮小してください。
 - [比較ビュー](comparison/index.html) で場面を選び「比較」を押して境界スライダーを動かします。左は Minecraft の実機画像、右は本家の部品を使ったページの撮影画像です。「本家版を操作」で操作用のページが開きます。バイオームの Forest、Ocean、Snow の展開と途中での切り替え、ドラッグ、入力・消去、メニューを閉じる動作を含む35場面は、時間スライダーと0.25倍速再生で比較できます。比較ビューは comparison フォルダー内の画像と motion.js を読み込みます。
 - 動画のある場面では「再生 ×0.25」か時間スライダーで両方の動きを確認できます。実行から復帰まで 3900 ミリ秒、失敗 2000 ミリ秒、メニューの展開 1100 ミリ秒、閉じる動作 850 ミリ秒、通知 1550 ミリ秒です。撮影時の経過時間を基に表示します。ゲームの描画とブラウザーの撮影間隔が異なるため、同じミリ秒の指定でも表示されるフレームにはずれがあります。
-- 開発環境での起動は Java 25 でプロジェクト直下から次を実行し、タイトル画面で F8 を押します。標準 UI 置換を外す場合は末尾に `-PwithoutUi` を付けます。
+- 開発環境での起動は Java 25 でプロジェクト直下から次を実行し、タイトル画面で F8 を押します。通常の開発起動では互換確認用に **Mod Menu / Sodium / Reese's Sodium Options / Iris / YACL** も自動で読み込まれます（標準 UI 置換を外す場合は `-PwithoutUi`、開発用 Mod 群を外す場合は `-PwithoutDevMods` を末尾に付けます。配布用 JAR には同梱されません）。
 
 ```powershell
 [Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -61,7 +61,8 @@ API の [GlassStyle](src/main/java/dev/liquidglass/api/GlassStyle.java) は変�
 
 | プリセット | ボタンとレイヤーの着色 | API の文字 |
 | --- | --- | --- |
-| `GlassStyle.CLEAR` | 白 15%。入力欄・ポップアップ・カード・タブ選択も含め白塗りせず背景を透かす | 通常は白。画面が `Glass.LightBackground` なら濃色 |
+| `GlassStyle.CLEAR` | 白 15%。ボタン・入力欄・タブ選択は透過し、メニュー・Select・カード等は視認性重視の白フロスト | 通常は白（メニュー・カード上は濃色）。画面が `Glass.LightBackground` なら濃色 |
+| `GlassStyle.CLEAR_PANELS` | 白 15%。メニュー・パネル・カードも含め強制透過（`withClearPanels(true)`） | 通常は白。画面が `Glass.LightBackground` なら濃色 |
 | `GlassStyle.LIGHT` | 白 60%。本家の明るい配色 | 濃色 |
 | `GlassStyle.DARK` | 黒 60%。暗いカードとレール | 白 |
 
@@ -84,6 +85,7 @@ Glass.withStyle(style, () -> {
 
 画面全体を変更するには Screen に `Glass.Styled` を実装し、`public GlassStyle glassStyle() { return GlassStyle.DARK; }` のように返します。GlassPopup は親画面の指定を継承します。`Glass.withStyle` は実際に描画する範囲を囲みます。入れ子で使え、例外時にも以前の設定へ戻ります。異なるスタイル同士は融合しません。
 
+- `withClearPanels(boolean)` は `CLEAR` モード時のメニュー・ポップアップ・カード・パネル（`cardGlass`）を透過にするか白フロストで固定するかを制御します（既定 `false`＝白フロスト、`true`＝透過）。開発者側は `Glass.Styled` 実装や `Glass.withStyle(...)` で `GlassStyle.CLEAR` / `GlassStyle.CLEAR_PANELS` / `GlassStyle.LIGHT` / `GlassStyle.DARK` を指定して画面や描画ブロック単位で強制固定できます。
 - `withTint` はボタンやレイヤーの着色を 0〜1 で指定します。GPU では 0.01 刻みです。入力欄、カード、バッジなどはそれぞれの素材の着色を使います。
 - `withRefraction` と `withShadow` は縁の屈折と影の倍率です。0〜3 の範囲で、GPU では 0.1 刻みです。通常は 1、無効は 0 です。
 - `Glass.style()` は現在の設定、`Glass.defaultStyle()` は全体の既定値です。全体の変更は他の Mod と標準 UI 置換にも及び、ゲーム終了まで有効です。永続化する場合は呼び出し側の設定から復元してください。

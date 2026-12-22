@@ -102,8 +102,9 @@ public record GlassQuad(ScreenRectangle rect, Matrix3x2fc pose, ScreenRectangle 
         // GUI depth is fixed in glass.vsh. Carry the style in the same unused Z lane
         // as the neighbour row. The bias keeps all bit patterns finite and normal.
         // The sign bit changes no exponent bits and leaves the API multiplier intact.
+        int modeCode = (style.mode() == GlassStyle.Mode.CLEAR && style.clearPanels()) ? 3 : style.mode().ordinal();
         int bits = (strongRefraction ? Integer.MIN_VALUE : 0)
-            | (row+1) | (style.mode().ordinal()<<11) | (Math.round(style.tint()*100)<<13)
+            | (row+1) | (modeCode<<11) | (Math.round(style.tint()*100)<<13)
             | (Math.round(style.refraction()*10)<<20) | (Math.round(style.shadow()*10)<<25);
         consumer.addVertex(position.x, position.y, Float.intBitsToFloat(0x20000000+bits))
             .setColor(channel(press), channel(hoverX), channel(hoverY), Math.round(opacity * 255))

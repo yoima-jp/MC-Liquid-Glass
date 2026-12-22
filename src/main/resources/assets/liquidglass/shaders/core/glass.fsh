@@ -18,8 +18,9 @@ layout(location = 0) out vec4 fragColor;
 // Mode (clear/light/dark), clear material tint, refraction and shadow multipliers.
 layout(location = 8) flat in vec4 style;
 layout(location = 9) flat in int strongRefraction;
-#define DARK (style.x > 1.5)
-#define CLEAR (style.x < 0.5)
+#define CLEAR (style.x < 0.5 || style.x > 2.5)
+#define CLEAR_PANELS (style.x > 2.5)
+#define DARK (style.x > 1.5 && style.x < 2.5)
 #define SURFACE ((DARK ? vec3(23,24,28) : vec3(222,223,226))/255.0)
 #define TRACK ((DARK ? vec3(52,53,59) : vec3(198,197,201))/255.0)
 
@@ -70,7 +71,7 @@ vec3 trackGlass(vec2 p, vec2 pixel, float lengthX, float fill, float aa) {
     vec4 c = mix(mix(track(lo, lengthX, fill, aa), track(lo + vec2(aa, 0), lengthX, fill, aa), f.x),
                  mix(track(lo + vec2(0, aa), lengthX, fill, aa), track(lo + aa, lengthX, fill, aa), f.x), f.y);
     // Only clear mode leaves the world visible beyond the rail.
-    return c.rgb + (1.0 - c.a) * (style.x<0.5?readScene((p - pixel) / aa):SURFACE);
+    return c.rgb + (1.0 - c.a) * (CLEAR?readScene((p - pixel) / aa):SURFACE);
 }
 
 // Framebuffer coordinates use the opposite Y axis from GUI coordinates.
@@ -129,9 +130,9 @@ vec3 cardGlass(vec2 q,vec2 extent,float radius,float px,bool card) {
         sum+=weight*reducedScene(delta*px+panelOffset(t,extent,radius,td,px));
         total+=weight;
     }
-    vec3 tinted = mix(sharp, total > 0.0 ? sum / total : sharp, CLEAR ? (card ? 0.35 : 0.28) : (card ? 1.0 : 0.89));
-    tinted = max(vec3(0), mix(vec3(dot(tinted, vec3(0.2126, 0.7152, 0.0722))), tinted, CLEAR ? 1.2 : 1.5));
-    if (CLEAR) return mix(tinted, vec3(1.0), style.y);
+    vec3 tinted = mix(sharp, total > 0.0 ? sum / total : sharp, CLEAR_PANELS ? (card ? 0.35 : 0.28) : (card ? 1.0 : 0.89));
+    tinted = max(vec3(0), mix(vec3(dot(tinted, vec3(0.2126, 0.7152, 0.0722))), tinted, CLEAR_PANELS ? 1.2 : 1.5));
+    if (CLEAR_PANELS) return mix(tinted, vec3(1.0), style.y);
     if (DARK) return mix(tinted, card ? vec3(40.0/255.0) : vec3(0), card ? 0.62 : 0.60);
     return mix(tinted, vec3(1), card ? 0.85 : 0.60);
 }

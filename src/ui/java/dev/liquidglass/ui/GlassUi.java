@@ -73,7 +73,14 @@ public final class GlassUi {
     }
 
     public static int panelInk() {
-        return light() ? 0x171717 : 0xffffff;
+        return lightPanel() ? 0x171717 : 0xffffff;
+    }
+
+    public static boolean lightPanel() {
+        var s = Glass.style();
+        if (s.mode() == GlassStyle.Mode.DARK) return false;
+        if (s.mode() == GlassStyle.Mode.CLEAR && s.clearPanels()) return light();
+        return true;
     }
 
     public static int panelText() {
@@ -81,6 +88,10 @@ public final class GlassUi {
     }
 
     public static int muted(int lightColor) {
+        return lightPanel() ? lightColor : 0xffdfdfdf;
+    }
+
+    public static int fieldMuted(int lightColor) {
         return light() ? lightColor : 0xffdfdfdf;
     }
 

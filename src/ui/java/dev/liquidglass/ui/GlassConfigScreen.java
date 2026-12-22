@@ -57,7 +57,11 @@ public final class GlassConfigScreen extends Screen {
     }
     @Override public void extractRenderState(GuiGraphicsExtractor gui) {
         int w = Math.min(340, width - 32), h = Math.min(254, height - 32);
-        GlassUi.pane(gui, (width-w)/2, (height-h)/2, w, h, .92f, 14);
+        if (Glass.style().mode() == GlassStyle.Mode.CLEAR) {
+            Glass.withStyle(Glass.style().withClearPanels(true), () -> GlassUi.pane(gui, (width-w)/2, (height-h)/2, w, h, .92f, 14));
+        } else {
+            GlassUi.pane(gui, (width-w)/2, (height-h)/2, w, h, .92f, 14);
+        }
         gui.nextStratum();
         super.extractRenderState(gui);
     }

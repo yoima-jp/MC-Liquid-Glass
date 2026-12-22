@@ -291,7 +291,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
         Glass.droplet(gui, x, y, width, height, gap);
 
         if (liquidglass$hasInlineMagnifier()) {
-            int iconColor = isFocused() ? GlassUi.ink() : GlassUi.muted(0xff515867);
+            int iconColor = isFocused() ? GlassUi.ink() : GlassUi.fieldMuted(0xff515867);
             GlassUi.searchIcon(gui, font, x + 11, y + height / 2, iconColor);
         }
 
@@ -322,7 +322,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
         double gap = liquidglass$drop.follow(apart ? 1 : 0, apart ? 5 : 13, apart ? 0.72 : 0.7);
         Glass.droplet(gui, bx, by, bw, bh, gap);
         if (liquidglass$hasInlineMagnifier()) {
-            int iconColor = isFocused() ? GlassUi.ink() : GlassUi.muted(0xff515867);
+            int iconColor = isFocused() ? GlassUi.ink() : GlassUi.fieldMuted(0xff515867);
             GlassUi.searchIcon(gui, font, bx + 9, by + bh / 2, iconColor);
         }
         if (gap > 0.2) {
@@ -353,7 +353,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
                 gui.enableScissor(endX, textY - 2, maxRight, textY + 11);
                 int cw = font.width(completion);
                 GlassUi.pill(gui, endX, textY - 1, cw + 2, 11, GlassUi.light() ? 0x24000000 : 0x28ffffff);
-                gui.text(font, completion, endX + 1, textY, GlassUi.muted(0xffcfcfcf), false);
+                gui.text(font, completion, endX + 1, textY, GlassUi.fieldMuted(0xffcfcfcf), false);
                 gui.disableScissor();
             }
         }

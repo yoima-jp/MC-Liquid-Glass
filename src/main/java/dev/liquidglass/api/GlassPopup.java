@@ -163,7 +163,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                 var activeFont = font();
                 Glass.droplet(gui,getX(),getY()-2,getWidth(),24,0);
                 searchIcon(gui,activeFont,getX()+11,getY()+10);
-                gui.text(activeFont,label,getX()+22,getY()+6,Glass.muted(0xff515867),false);
+                gui.text(activeFont,label,getX()+22,getY()+6,Glass.fieldMuted(0xff515867),false);
                 handleCursor(gui);
             }
             @Override protected void contents(GuiGraphicsExtractor gui) {
@@ -197,8 +197,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     private static void searchIcon(GuiGraphicsExtractor g,Font font,int x,int y) {
-        g.text(font,"○",x-4,y-5,Glass.muted(0xff4b5261),false);
-        for (int i=0;i<3;i++) g.fill(x+1+i,y+1+i,x+2+i,y+2+i,Glass.muted(0xff4b5261));
+        g.text(font,"○",x-4,y-5,Glass.fieldMuted(0xff4b5261),false);
+        for (int i=0;i<3;i++) g.fill(x+1+i,y+1+i,x+2+i,y+2+i,Glass.fieldMuted(0xff4b5261));
     }
 
     boolean lightBackground() { return parent instanceof Glass.LightBackground; }
@@ -270,18 +270,18 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                         gui.enableScissor(end,getY()-3,getRight(),getY()+12);
                         int compW = activeFont.width(completionComponent);
                         Glass.pill(gui,end,getY()-2,compW,12,Glass.light() ? 0x21000000 : 0x21ffffff);
-                        gui.text(activeFont,completionComponent,end,getY(),Glass.panelText(),false);
-                        if (!category.isEmpty()) gui.text(activeFont," — "+category,end+compW,getY(),Glass.muted(0xff858585),false);
+                        gui.text(activeFont,completionComponent,end,getY(),Glass.ink(),false);
+                        if (!category.isEmpty()) gui.text(activeFont," — "+category,end+compW,getY(),Glass.fieldMuted(0xff858585),false);
                         gui.disableScissor();
                     }
-                    if (!matches.isEmpty()) gui.text(activeFont,"◆",getRight()+9,getY(),Glass.muted(0xff303544),false);
+                    if (!matches.isEmpty()) gui.text(activeFont,"◆",getRight()+9,getY(),Glass.fieldMuted(0xff303544),false);
                 }
 
                 @Override public void onClick(MouseButtonEvent event,boolean twice) {
                     if (event.x()<getRight()+2) super.onClick(event,twice);
                 }
             });
-            input.setTextColor(Glass.muted(0xff151921));
+            input.setTextColor(Glass.ink());
             input.setTextShadow(false);
             input.setHint(title.copy().withStyle(net.minecraft.network.chat.Style.EMPTY.withColor(Glass.light() ? 0x515867 : 0xdfdfdf)));
             input.setValue(query);
@@ -391,18 +391,18 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                     if (input==null && isHighlighted() || input!=null
                             && !matches.isEmpty() && matches.get(highlight)==index) {
                         Glass.pill(gui,getX(),getY()+rise,getWidth(),20,
-                            ((int)(visible*24)<<24)|(Glass.light() ? 0 : 0xffffff));
+                            ((int)(visible*24)<<24)|((input != null ? Glass.light() : Glass.lightPanel()) ? 0 : 0xffffff));
                     }
                     var label = getMessage();
                     if (kind==Kind.SELECT && anchor.getMessage().getString().equals(label.getString()))
                         label = label.copy().withStyle(net.minecraft.ChatFormatting.BOLD);
                     if (input!=null) {
-                        gui.text(activeFont,"◆",getX()+9,getY()+6,Glass.panelText(),false);
+                        gui.text(activeFont,"◆",getX()+9,getY()+6,input != null ? Glass.ink() : Glass.panelText(),false);
                         int right=getRight()-8-activeFont.width(category);
-                        if (right>getX()+30+activeFont.width(label)) gui.text(activeFont,category,right,getY()+6,Glass.muted(0xff787878),false);
+                        if (right>getX()+30+activeFont.width(label)) gui.text(activeFont,category,right,getY()+6,Glass.fieldMuted(0xff787878),false);
                     }
                     gui.text(activeFont,label,getX()+(input==null?7:25),getY()+6+rise,
-                        (alpha<<24)|(input==null?Glass.ink()&0xffffff:Glass.panelInk()),false);
+                        (alpha<<24)|(input==null?Glass.panelInk():Glass.ink()&0xffffff),false);
                     handleCursor(gui);
                 }
             });
@@ -634,7 +634,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             }
             if (matches.isEmpty() && !query.isEmpty()) {
                 int emptyY = searchUpward ? barTop+8 : searchInputY+32;
-                gui.text(Glass.font(),"—",x+w/2-3,emptyY,Glass.muted(0xff474b54),false);
+                gui.text(Glass.font(),"—",x+w/2-3,emptyY,Glass.fieldMuted(0xff474b54),false);
             }
             super.extractRenderState(gui);
             gui.disableScissor();

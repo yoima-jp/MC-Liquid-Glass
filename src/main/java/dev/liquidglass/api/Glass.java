@@ -150,10 +150,18 @@ public final class Glass {
         return screen instanceof LightBackground || screen instanceof GlassPopup p && p.lightBackground();
     }
 
+    static boolean lightPanel() {
+        var s = style();
+        if (s.mode() == GlassStyle.Mode.DARK) return false;
+        if (s.mode() == GlassStyle.Mode.CLEAR && s.clearPanels()) return light();
+        return true;
+    }
+
     public static int ink() { return light()?0xff171717:-1; }
-    static int panelInk() { return light() ? 0x171717 : 0xffffff; }
+    static int panelInk() { return lightPanel() ? 0x171717 : 0xffffff; }
     static int panelText() { return 0xff000000|panelInk(); }
-    static int muted(int lightColor) { return light() ? lightColor : 0xffdfdfdf; }
+    static int muted(int lightColor) { return lightPanel() ? lightColor : 0xffdfdfdf; }
+    static int fieldMuted(int lightColor) { return light() ? lightColor : 0xffdfdfdf; }
 
     static void centered(GuiGraphicsExtractor gui,net.minecraft.client.gui.Font font,
                          net.minecraft.network.chat.Component label,int cx,int y,int color) {
