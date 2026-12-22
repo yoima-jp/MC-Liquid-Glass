@@ -434,6 +434,7 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
 
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
         if (width<=0 || height<=0) return;
+        if (Minecraft.getInstance().gui.screen() instanceof GlassPopup popup && popup.hidesAnchor(this)) return;
         double compact = Math.clamp(collapse.follow(minimized?1:0,SETTLE,0.85),0,1);
         var layout = layout(compact);
         boolean tabsHeld = isActive() && pressed==Part.TABS;
@@ -567,8 +568,11 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
             double w = Math.min(layout.span()/tabs.size(),Math.max(h,font.width(badge)*0.65+4));
             double x = center+(tab.icon()!=null?6:Math.min(10,layout.span()/tabs.size()/3));
             double y = layout.middleY()-Math.min(10,layout.height()*0.28);
-            pill(gui,x,y,w,h,opacity(pale?0xffff3b30:0xffff453a,alpha));
-            drawLabel(gui,font,Component.literal(badge),x,y,w-2,0.65,opacity(0xffffffff,alpha),false);
+            int px = (int)Math.round(x-w/2), py = (int)Math.round(y-h/2);
+            int pw = (int)Math.round(w), ph = (int)Math.round(h);
+            Glass.pill(gui,px,py,pw,ph,opacity(pale?0xffff3b30:0xffff453a,alpha));
+            // Align badge text to the rounded pill's actual geometric center so single digits sit dead-center.
+            drawLabel(gui,font,Component.literal(badge),px+pw/2.0,py+ph/2.0,pw-2,0.65,opacity(0xffffffff,alpha),false);
         }
     }
 
@@ -583,10 +587,13 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         FormattedCharSequence run = bold?strong:
             sink -> text.accept((i,style,cp) -> sink.accept(i,style.withColor((TextColor)null).withBold(false),cp));
         int width = bold?boldWidth:font.width(run);
+        // Minecraft glyph advances include 1px trailing gap and 2px line descent below cap height (7px cap in 9px lineHeight).
+        float inkCenterX = Math.max(0f,width-1f)/2f;
+        float inkCenterY = Math.max(1f,font.lineHeight-2f)/2f;
         var pose = gui.pose();
         pose.pushMatrix();
-        pose.translate((float)x,(float)y).scale((float)scale);
-        gui.text(font,run,-width/2,-font.lineHeight/2,color,false);
+        pose.translate((float)x,(float)y).scale((float)scale).translate(-inkCenterX,-inkCenterY);
+        gui.text(font,run,0,0,color,false);
         pose.popMatrix();
     }
 

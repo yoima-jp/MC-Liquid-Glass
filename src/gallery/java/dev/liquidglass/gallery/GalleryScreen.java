@@ -25,7 +25,6 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
     private GlassStyle style=Glass.defaultStyle();
     private GlassInput input;
     private GlassTabBar tabBar;
-    private int tabBarTop;
 
     @Override public GlassStyle glassStyle() { return style; }
 
@@ -54,6 +53,12 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    @Override public java.util.Optional<net.minecraft.client.gui.components.events.GuiEventListener> getChildAt(double x,double y) {
+        // The bottom tab bar floats above scrolled cells; hit-test it before underlying widgets.
+        if (tabBar!=null && tabBar.isVisible() && tabBar.isMouseOver(x,y)) return java.util.Optional.of(tabBar);
+        return super.getChildAt(x,y);
     }
 
     @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event,boolean twice) {
@@ -162,19 +167,23 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             @Override protected void background(GuiGraphicsExtractor g) { Glass.layer(g,getX(),getY(),getWidth(),getHeight()); }
         });
         popup("Popup","表示",GlassPopup.Kind.DROPDOWN,"A","B","C");
-        tabBarTop = 52 + ((cells.size()+columns-1)/columns)*46 + 4;
         var tabs = List.of(
             GlassTabBar.Tab.of(text("Home"),pixelIcon("...#...","..###..",".#####.","#######",".##.##.",".##.##.",".##.##.")),
             GlassTabBar.Tab.of(text("Explore"),pixelIcon("..###..",".#...#.","#....##","#..##.#","###...#",".#...#.","..###..")),
             GlassTabBar.Tab.of(text("Library"),pixelIcon("#######","#..#..#","#..#..#","#..#..#","#..#..#","#######","...#...")).withBadge(3),
             GlassTabBar.Tab.of(text("Settings"),pixelIcon(".#.#.#.","..###..","###.###",".#...#.","###.###","..###..",".#.#.#."))
         );
-        tabBar = addRenderableWidget(new GlassTabBar(0,0,tabBarWidth(),tabs,0,i->tell(tabs.get(i).label().getString()))
+        tabBar = addRenderableWidget(GlassTabBar.bottom(width,height,tabBarWidth(),tabs,0,i->tell(tabs.get(i).label().getString()))
             .withMinimizeBehavior(GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN));
-        tabBar.setTrailingAction(GlassTabBar.Action.search(()->{
-            tabBar.setMinimized(!tabBar.minimized());
-            tell(tabBar.minimized()?"Tab bar minimized":"Tab bar expanded");
-        }));
+        List<String> componentNames = cells.stream().map(Cell::label).toList();
+        tabBar.setTrailingAction(GlassTabBar.Action.search(()->
+            GlassPopup.openSearch(this,tabBar,text("検索…"),"UI",componentNames,idx->{
+                Cell target = cells.get(idx);
+                scroll = Math.clamp(target.top-52,0,maxScroll);
+                scroll(0);
+                tabBar.onScrollOffset(scroll,maxScroll);
+                tell(target.label);
+            })));
         updateMaxScroll();
         scroll(0);
         tabBar.onScrollOffset(scroll,maxScroll);
@@ -198,8 +207,10 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
     private int tabBarWidth() { return Math.min(width-32,268); }
 
     private void updateMaxScroll() {
-        // Leave extra bottom travel so scrolling down minimizes and one scroll-up notch expands while still visible.
-        maxScroll = Math.max(0,tabBarTop+GlassTabBar.DEFAULT_HEIGHT+GlassTabBar.DEFAULT_BOTTOM_MARGIN+46-height);
+        // Reserve bottom travel so the last row of cells can scroll cleanly above the pinned floating tab bar.
+        int contentBottom = 52 + ((cells.size()+columns-1)/columns)*46;
+        int barReserve = GlassTabBar.DEFAULT_HEIGHT + GlassTabBar.DEFAULT_BOTTOM_MARGIN + 20;
+        maxScroll = Math.max(0,contentBottom+barReserve-height);
     }
 
     private void scroll(int dy) {
@@ -210,11 +221,10 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             c.widget.setPosition(c.left+(input?8:c.widget instanceof GlassDateReel?(cellWidth-c.widget.getWidth())/2:0),y+(input?6:c.widget.getHeight()==24?-2:0));
             c.widget.setVisible(y>=38 && y+20<=height);
         }
-        int y = tabBarTop-scroll;
         int w = tabBarWidth();
         tabBar.setWidth(w);
-        tabBar.setPosition((width-w)/2,y);
-        tabBar.setVisible(y>=38 && y+GlassTabBar.DEFAULT_HEIGHT<=height);
+        tabBar.setPosition((width-w)/2,height-GlassTabBar.DEFAULT_BOTTOM_MARGIN-GlassTabBar.DEFAULT_HEIGHT);
+        tabBar.setVisible(true);
     }
 
     @Override public boolean mouseScrolled(double x,double y,double sx,double sy) {
@@ -288,10 +298,6 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
         g.text(f,heading,width/2-f.width(heading)/2,12,Glass.ink(),false);
         for (Cell c : cells) if (c.widget.isVisible())
             g.text(f,c.label,c.left+4,c.top-scroll-12,Glass.dark()?0xffcbd5e1:0xff475569,false);
-        if (tabBar.isVisible()) {
-            String label = "Tab bar (iOS)";
-            g.text(f,label,(width-f.width(label))/2,tabBar.getY()-12,Glass.dark()?0xffcbd5e1:0xff475569,false);
-        }
         super.extractRenderState(g);
         toast.drawTopRight(g,width-8,8);
     }

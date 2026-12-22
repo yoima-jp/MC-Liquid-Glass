@@ -201,6 +201,11 @@ abstract class MenuDriver {
                     dev.liquidglass.api.Glass.setDefaultFont(null);
                 }
 
+                // Verify EditBoxMixin never double-wraps GlassInput (even when hint contains "検索…") as a nested search box.
+                var searchGlassInput = new dev.liquidglass.api.GlassInput(0, 0, 140, net.minecraft.network.chat.Component.literal("検索…"), s -> {});
+                if (searchGlassInput.getInnerWidth() != searchGlassInput.getWidth())
+                    throw new AssertionError("EditBoxMixin altered GlassInput innerWidth ("+searchGlassInput.getInnerWidth()+" vs "+searchGlassInput.getWidth()+")");
+
                 probeCheck = net.minecraft.client.gui.components.Checkbox.builder(
                     net.minecraft.network.chat.Component.literal("MMMMMMMMMM"), mc.font).maxWidth(200).build();
                 // Simulate TelemetryInfoScreen resizing an existing Checkbox before custom font apply/restore.
@@ -331,6 +336,7 @@ abstract class MenuDriver {
             int index=switch(scene){case 0->19;case 1->24;case 2->25;case 3->18;default->13;};
             String name=switch(scene){case 0->"counter";case 1->"swap";case 2->"reveal";case 3->"badge";default->"dropdown";};
             if (elapsed==0) {
+                if (index==25) for (int s=0;s<2;s++) mc.gui.screen().mouseScrolled(320,180,0,-1);
                 var widget=(AbstractWidget)mc.gui.screen().children().get(index);
                 int mx=widget.getX()+widget.getWidth()/2, my=widget.getY()+10;
                 drag=move(mc,mx,my);
@@ -341,6 +347,7 @@ abstract class MenuDriver {
             if (index==18 && elapsed==12) mc.gui.screen().mouseReleased(drag);
             if (elapsed==19) Shots.request=name;
             if (elapsed==22 && index==13) mc.gui.screen().onClose();
+            if (elapsed==22 && index==25) for (int s=0;s<2;s++) mc.gui.screen().mouseScrolled(320,180,0,1);
         }
         if (tick<426) return;
         tick-=330;
@@ -441,6 +448,7 @@ abstract class MenuDriver {
         if (tick>=185 && tick<185+28*12) {
             int index = (tick-185)/12, t = (tick-185)%12;
             if (t==0) {
+                if (index==25) for (int s=0;s<2;s++) mc.gui.screen().mouseScrolled(320,180,0,-1);
                 var widget = (AbstractWidget)mc.gui.screen().children().get(index);
                 drag = move(mc,widget.getX()+widget.getWidth()/2,widget.getY()+widget.getHeight()/2);
                 if (index==2 || index==4) drag=move(mc,widget.getRight()-12,widget.getY()+12);
@@ -482,6 +490,7 @@ abstract class MenuDriver {
             if (t==10 && index==10 && !((AbstractWidget)mc.gui.screen().children().get(index)).getMessage().getString().equals("Cyan"))
                 throw new AssertionError("Select");
             if (t==10 && mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup) mc.gui.screen().onClose();
+            if (t==11 && index==27) for (int s=0;s<2;s++) mc.gui.screen().mouseScrolled(320,180,0,1);
         }
         if (tick>=521 && tick<601) {
             int scene=(tick-521)/20, frame=(tick-521)%20;
@@ -658,18 +667,41 @@ abstract class MenuDriver {
             if (t==72) Shots.request="themeClear";
             return;
         }
-        if (tick>=1133 && tick<1243) {
+        if (tick>=1133 && tick<1255) {
             int t=tick-1133;
             var screen=mc.gui.screen();
+            if (t==56 || t==62 || t==68) {
+                if (t==56) {
+                    var bar=(dev.liquidglass.api.GlassTabBar)screen.children().get(28);
+                    drag=move(mc,bar.getRight()-16,bar.getY()+16);
+                    screen.mouseClicked(drag,false);
+                    screen.mouseReleased(drag);
+                    if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup))
+                        throw new AssertionError("Tab bar search action did not open GlassPopup search");
+                    ((dev.liquidglass.api.GlassInput)mc.gui.screen().children().getFirst()).setValue("toas");
+                }
+                if (t==62) Shots.request="tabBarSearch";
+                if (t==68) {
+                    mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_TAB,0,0,false));
+                    if (!((dev.liquidglass.api.GlassInput)mc.gui.screen().children().getFirst()).getValue().equalsIgnoreCase("Toast"))
+                        throw new AssertionError("Tab bar search completion failed");
+                    mc.gui.screen().onClose();
+                }
+                return;
+            }
+            if (screen instanceof dev.liquidglass.api.GlassPopup) return;
             var bar=(dev.liquidglass.api.GlassTabBar)screen.children().get(28);
             if (t==0) {
+                // Bottom-pinned tab bar must be visible at initial scroll=0 and anchored to the screen bottom.
+                if (!bar.isVisible() || bar.getY()!=screen.height-dev.liquidglass.api.GlassTabBar.DEFAULT_BOTTOM_MARGIN-dev.liquidglass.api.GlassTabBar.DEFAULT_HEIGHT)
+                    throw new AssertionError("Tab bar is not pinned to the bottom of GalleryScreen");
                 // Horizontal scroll (sy == 0) must not move vertical content or minimize the tab bar.
                 if (screen.mouseScrolled(320,180,-1,0)) throw new AssertionError("Horizontal scroll should not be consumed");
-                for (int i=0;i<5;i++) screen.mouseScrolled(320,180,0,-1);
-                if (!bar.isVisible()) throw new AssertionError("Tab bar did not scroll into view");
+                for (int i=0;i<3;i++) screen.mouseScrolled(320,180,0,-1);
+                if (!bar.isVisible()) throw new AssertionError("Pinned tab bar disappeared on scroll down");
                 if (!bar.minimized()) throw new AssertionError("Tab bar did not auto-minimize on scroll down");
-                screen.mouseScrolled(320,180,0,1);
-                if (!bar.isVisible()) throw new AssertionError("Tab bar left view after scroll up");
+                for (int i=0;i<3;i++) screen.mouseScrolled(320,180,0,1);
+                if (!bar.isVisible()) throw new AssertionError("Pinned tab bar disappeared on scroll up");
                 if (bar.minimized()) throw new AssertionError("Tab bar did not auto-expand on scroll up");
 
                 // Exercise custom font metrics, pre-render EditBox click positioning, and live rendering with uniform font.
@@ -824,15 +856,19 @@ abstract class MenuDriver {
             if (t==22) {
                 drag=move(mc,bar.getX()+30,bar.getY()+16);
                 if (!screen.mouseClicked(drag,false)) throw new AssertionError("Tab bar press failed");
+                if (screen.getFocused()!=bar || !screen.isDragging())
+                    throw new AssertionError("Tab bar focus/drag state invalid: focused="+screen.getFocused()+" dragging="+screen.isDragging());
             }
             if (t==26) {
                 drag=move(mc,bar.getX()+140,bar.getY()+16);
-                screen.mouseDragged(drag,110,0);
+                if (!screen.mouseDragged(drag,110,0))
+                    throw new AssertionError("Tab bar mouseDragged returned false: focused="+screen.getFocused()+" dragging="+screen.isDragging());
             }
             if (t==32) Shots.request="tabBarDrag";
             if (t==36) {
-                screen.mouseReleased(drag);
-                if (bar.selected()!=2) throw new AssertionError("Tab bar drag expected 2 got "+bar.selected());
+                boolean rel = screen.mouseReleased(drag);
+                if (bar.selected()!=2)
+                    throw new AssertionError("Tab bar drag expected 2 got "+bar.selected()+" rel="+rel+" focused="+screen.getFocused()+" dragging="+screen.isDragging()+" dragX="+drag.x()+" barX="+bar.getX());
             }
             if (t==42) {
                 screen.keyPressed(new KeyEvent(InputConstants.KEY_F7,0,0,false));
@@ -840,21 +876,20 @@ abstract class MenuDriver {
                 move(mc,320,40);
             }
             if (t==50) Shots.request="tabBarDark";
-            if (t==56) {
-                drag=move(mc,bar.getRight()-16,bar.getY()+16);
-                screen.mouseClicked(drag,false);
-                screen.mouseReleased(drag);
-                if (!bar.minimized()) throw new AssertionError("Tab bar did not minimize");
+            if (t==76) {
+                screen.mouseScrolled(320,180,0,-1);
+                if (!bar.minimized()) throw new AssertionError("Tab bar did not minimize on scroll down");
                 move(mc,320,40);
             }
-            if (t==70) Shots.request="tabBarCompact";
-            if (t==76) {
+            if (t==90) Shots.request="tabBarCompact";
+            if (t==96) {
                 drag=move(mc,bar.getX()+14,bar.getY()+16);
                 screen.mouseClicked(drag,false);
                 screen.mouseReleased(drag);
-                if (bar.minimized()) throw new AssertionError("Tab bar did not expand");
+                if (bar.minimized()) throw new AssertionError("Tab bar did not expand on compact tap");
+                screen.mouseScrolled(320,180,0,1);
             }
-            if (t==82) {
+            if (t==102) {
                 bar.onScrollOffset(0,100);
                 bar.onScrollOffset(30,100);
                 if (!bar.minimized()) throw new AssertionError("onScrollOffset did not minimize");
@@ -869,7 +904,7 @@ abstract class MenuDriver {
             }
             return;
         }
-        tick -= 772;
+        tick -= 784;
         if (tick==480) mc.gui.setScreen(new dev.liquidglass.FusionScreen());
         if (tick>=480 && tick<520) move(mc,550,292);
         if (tick>520 && tick<=562) move(mc,265,180);

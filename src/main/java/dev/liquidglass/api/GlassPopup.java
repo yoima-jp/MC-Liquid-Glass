@@ -94,11 +94,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private String category = "";
 
     public GlassPopup(Screen parent, AbstractWidget anchor, Kind kind, List<String> items, IntConsumer action) {
-        this(parent,anchor,kind,items.stream().<Component>map(Component::literal).toList(),action,true);
+        this(parent,anchor,anchor.getMessage(),kind,items.stream().<Component>map(Component::literal).toList(),action);
     }
 
-    private GlassPopup(Screen parent, AbstractWidget anchor, Kind kind, List<Component> components, IntConsumer action, boolean internal) {
-        super(anchor.getMessage());
+    private GlassPopup(Screen parent, AbstractWidget anchor, Component title, Kind kind, List<Component> components, IntConsumer action) {
+        super(title);
         this.parent = parent;
         this.anchor = anchor;
         this.kind = kind;
@@ -109,8 +109,25 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     public static GlassPopup ofComponents(Screen parent, AbstractWidget anchor, Kind kind, List<Component> items, IntConsumer action) {
-        return new GlassPopup(parent,anchor,kind,items,action,true);
+        return new GlassPopup(parent,anchor,anchor.getMessage(),kind,items,action);
     }
+
+    /** Opens a Liquid Glass search popup anchored to any widget (such as a GlassTabBar). */
+    public static GlassPopup openSearch(Screen parent, AbstractWidget anchor, Component hint, String category,
+                                        List<String> items, IntConsumer action) {
+        return openSearchComponents(parent,anchor,hint,category,items.stream().<Component>map(Component::literal).toList(),action);
+    }
+
+    /** Opens a Liquid Glass search popup with styled Component items anchored to any widget. */
+    public static GlassPopup openSearchComponents(Screen parent, AbstractWidget anchor, Component hint, String category,
+                                                  List<Component> items, IntConsumer action) {
+        var popup = new GlassPopup(parent,anchor,hint,Kind.SEARCH,items,action);
+        popup.category = category!=null?category:"";
+        Minecraft.getInstance().gui.setScreen(popup);
+        return popup;
+    }
+
+    boolean hidesAnchor(AbstractWidget widget) { return kind==Kind.SEARCH && anchor==widget; }
 
     public static GlassButton trigger(int x,int y,int width,Component label,Kind kind,List<String> items,IntConsumer action) {
         return trigger(x,y,width,label,kind,items,action,"");
@@ -231,7 +248,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         y = Math.clamp(y,8,height-h-8);
         if (kind==Kind.SEARCH) {
             x = anchor.getX();
-            y = anchor.getY()-2;
+            y = searchAnchorY();
             w = anchor.getWidth();
             searchHeight.place(24);
             input = addRenderableWidget(new GlassInput(x+14,y+2,w-14,title,this::filter) {
@@ -265,6 +282,10 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         filter(query);
     }
 
+    private int searchAnchorY() {
+        return anchor.getY()+(anchor.getHeight()-24)/2;
+    }
+
     private void filter(String term) {
         query = term;
         first = highlight = 0;
@@ -272,7 +293,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             .filter(i->items.get(i).toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT))).boxed().toList();
         if (input!=null) {
             h = term.isEmpty()?24:Math.min(height-8,30+22*Math.clamp(matches.size(),1,6));
-            y = Math.clamp(anchor.getY()-2,4,height-4-h);
+            y = Math.clamp(searchAnchorY(),4,height-4-h);
             input.setY(y+8);
         }
         layout();
