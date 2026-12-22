@@ -75,8 +75,8 @@ public final class SearchDropdownOverlay {
         GlassUi.pane(gui, dropX, dropY, dropW, dropH, 0.96f, 10);
         gui.enableScissor(dropX, dropY, dropX + dropW, dropY + dropH);
 
-        // Follow the search EditBox's own font so caller-supplied fonts stay aligned with input text and completion.
-        var font = ((EditBoxAccess) box).liquidglass$font();
+        // Follow the search EditBox's own font while it is still alive; fall back cleanly during close animations.
+        var font = box != null ? ((EditBoxAccess) box).liquidglass$font() : null;
         if (font == null) font = GlassUi.font();
         int mx = gui.mouseX(), my = gui.mouseY();
         boolean mouseMoved = mx != lastMouseX || my != lastMouseY;

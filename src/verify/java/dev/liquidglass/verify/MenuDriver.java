@@ -795,7 +795,7 @@ abstract class MenuDriver {
                 if (staleActions[0] != actionsBeforeBlur) throw new AssertionError("Focus loss did not cancel active press");
                 if (!staleBar.minimized()) throw new AssertionError("Focus loss carried stale pendingMinimized into release");
 
-                // Verify short scrollable containers (maxScrollOffset < OFFSET_THRESHOLD) still minimize when scrolled.
+                // Verify short scrollable containers still minimize when scrolled.
                 var shortBar = new dev.liquidglass.api.GlassTabBar(0,0,220,
                     java.util.List.of(dev.liquidglass.api.GlassTabBar.Tab.label("A"),dev.liquidglass.api.GlassTabBar.Tab.label("B")),0,i->{})
                     .withMinimizeBehavior(dev.liquidglass.api.GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN);
