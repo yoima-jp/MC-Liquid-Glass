@@ -410,7 +410,7 @@ public final class Glass {
         if (params.scissor() != null) bounds = bounds.intersection(params.scissor());
         if (bounds == null) return;
         access.liquidglass$state().addGuiElement(new GlassQuad(rect, params.pose(), params.scissor(), bounds,
-            gui.mouseX()-x-width/2, gui.mouseY()-y-height/2, mode, mode==GlassQuad.TAB_LENS && light()?1:0, a,
+            gui.mouseX()-x-width/2, gui.mouseY()-y-height/2, mode, mode==GlassQuad.TAB_LENS ? (light() ? (lightBackground()?1:2) : 0) : 0, a,
             0, 0, 1, 1, b, c, shapeX, shapeY, light, glow, spread, 1, Math.min(alpha,1),style()));
     }
 }

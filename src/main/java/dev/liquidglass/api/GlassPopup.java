@@ -394,8 +394,9 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                             ((int)(visible*24)<<24)|((input != null ? Glass.light() : Glass.lightPanel()) ? 0 : 0xffffff));
                     }
                     var label = getMessage();
-                    if (kind==Kind.SELECT && anchor.getMessage().getString().equals(label.getString()))
-                        label = label.copy().withStyle(net.minecraft.ChatFormatting.BOLD);
+                    boolean selected = kind==Kind.SELECT && anchor.getMessage().getString().equals(label.getString());
+                    if (selected && getX()+7+activeFont.width(label)+4<getRight()-12)
+                        gui.text(activeFont,"✓",getRight()-12,getY()+6+rise,(alpha<<24)|Glass.panelInk(),false);
                     if (input!=null) {
                         gui.text(activeFont,"◆",getX()+9,getY()+6,input != null ? Glass.ink() : Glass.panelText(),false);
                         int right=getRight()-8-activeFont.width(category);
@@ -586,7 +587,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         gui.pose().pushMatrix();
         gui.pose().translate(cx,cy).scale(scale,scale).translate(-cx,-cy);
         Glass.pane(gui,x,y,w,h,opacity,19);
-        gui.text(Glass.font(),title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+11,y+13,
+        gui.text(Glass.font(),title,x+11,y+13,
             (Math.round(opacity*255)<<24)|Glass.panelInk(),false);
         super.extractRenderState(gui);
         gui.pose().popMatrix();
@@ -762,7 +763,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         gui.enableScissor(left,top,right,bottom);
         gui.pose().pushMatrix();
         gui.pose().translate((float)cx,(float)(cy+ride)).scale((float)zoom).translate((float)-cx,(float)-cy);
-        if (morphs()) gui.text(activeFont,title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
+        if (morphs()) gui.text(activeFont,title,
             x+10,y+10,(Math.round(opacity*255)<<24)|Glass.panelInk(),false);
         super.extractRenderState(gui);
         gui.pose().popMatrix();

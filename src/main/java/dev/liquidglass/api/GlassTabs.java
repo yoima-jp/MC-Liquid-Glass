@@ -151,7 +151,7 @@ public class GlassTabs extends GlassButton {
         var font = font();
         for (int i=0;i<items.size();i++) {
             float x = getX()+1+(float)((i+0.5)*w);
-            var item = Component.literal(items.get(i)).withStyle(net.minecraft.ChatFormatting.BOLD);
+            var item = Component.literal(items.get(i));
             boolean highlighted = i == selected && !apart || isHovered() && nearest(gui.mouseX()-getX()) == i;
             int color = dark ? (highlighted ? -1 : 0xffa3a3a3) : clearMode ?
                 (lightBg ? (highlighted ? 0xff171717 : 0xff5a5a5a) : (highlighted ? -1 : 0xffcccccc)) :

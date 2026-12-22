@@ -93,9 +93,7 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
         var font = GlassUi.font();
         int maxItemW = 0;
         for (T v : list) {
-            // Measure with the exact same bold Component styling used by GlassTabsController.
-            Component styled = valueStringifier.apply(v).copy().withStyle(s -> s.withBold(true));
-            int w = (int) Math.ceil(font.width(styled) * (14.0 / 16.0));
+            int w = (int) Math.ceil(font.width(valueStringifier.apply(v)) * (14.0 / 16.0));
             if (w > maxItemW) maxItemW = w;
         }
         int segMin = Math.max(24, maxItemW + 10);

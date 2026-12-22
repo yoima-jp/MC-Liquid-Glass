@@ -305,16 +305,26 @@ abstract class MenuDriver {
             }
             case 706 -> Shots.request = "configLightApple";
             case 714 -> {
+                // Switch to UI & Mods while the light tab lens is animating.
+                var screen = mc.gui.screen();
+                var tabs = (AbstractWidget) screen.children().getFirst();
+                var click = move(mc, tabs.getX() + tabs.getWidth() * 3 / 4, tabs.getY() + tabs.getHeight() / 2);
+                screen.mouseClicked(click, false);
+                screen.mouseReleased(click);
+            }
+            case 720 -> Shots.request = "configLightTabAnim";
+            case 730 -> Shots.request = "configLightModules";
+            case 738 -> {
                 // Attempt to close with unsaved changes -> must open GlassPopup.Kind.DIALOG!
                 mc.gui.screen().onClose();
             }
-            case 724 -> {
+            case 748 -> {
                 if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup)) {
                     throw new AssertionError("Unsaved changes dialog did not open on Esc/onClose");
                 }
                 Shots.request = "configUnsavedDialog";
             }
-            case 732 -> {
+            case 756 -> {
                 // Click "Discard" (index 0) -> restores Clear/default and returns to parent!
                 if (mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup) {
                     var discardBtn = (net.minecraft.client.gui.components.AbstractWidget) popup.children().getFirst();
@@ -323,7 +333,7 @@ abstract class MenuDriver {
                     popup.mouseReleased(click);
                 }
             }
-            case 746 -> {
+            case 770 -> {
                 if (dev.liquidglass.api.Glass.defaultStyle().mode() != dev.liquidglass.api.GlassStyle.Mode.CLEAR) {
                     throw new AssertionError("Discard did not restore CLEAR mode, got " + dev.liquidglass.api.Glass.defaultStyle().mode());
                 }
@@ -337,7 +347,7 @@ abstract class MenuDriver {
                     throw new AssertionError("Failed to reopen GlassConfigScreen", e);
                 }
             }
-            case 754 -> {
+            case 778 -> {
                 // Index 1 is Reset button (after sectionTabs).
                 var screen = mc.gui.screen();
                 var resetBtn = (net.minecraft.client.gui.components.AbstractWidget) screen.children().get(1);
@@ -345,16 +355,16 @@ abstract class MenuDriver {
                 screen.mouseClicked(click, false);
                 screen.mouseReleased(click);
             }
-            case 764 -> {
+            case 788 -> {
                 if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup)) {
                     throw new AssertionError("Reset confirmation dialog did not open");
                 }
                 Shots.request = "configResetDialog";
             }
-            case 772 -> {
+            case 796 -> {
                 mc.gui.screen().onClose();
             }
-            case 784 -> {
+            case 808 -> {
                 mc.gui.screen().onClose();
                 mc.stop();
             }

@@ -231,15 +231,21 @@ vec4 gatherPage(float scale) {
 }
 
 // Recover the white label mask from the track and the pre-widget scene.
-float tabInk(vec2 offset) {
+float tabInk(vec2 offset, float px) {
+    if (slider.y > 1.5 && abs(point.y + offset.y / px) > 6.5) return 0.0;
     vec2 uv = (gl_FragCoord.xy+offset*vec2(1,-1))/vec2(textureSize(Sampler0,0));
     vec3 scene=texture(Sampler2,uv).rgb;
-    vec3 base=DARK?mix(scene,vec3(1),0.08):scene*0.95;
+    vec3 base = DARK ? mix(scene, vec3(1.0), 20.0 / 255.0) : slider.y > 1.5
+        ? mix(scene, vec3(232.0,235.0,240.0) / 255.0, 184.0 / 255.0)
+        : slider.y > 0.5 ? scene * 0.95 : mix(scene, vec3(1.0), 26.0 / 255.0);
     // Average the bitmap glyph over a pixel footprint before magnification.
     vec2 stepUV = 0.5/vec2(textureSize(Sampler0,0));
     vec3 label = (texture(Sampler0,uv+stepUV).rgb+texture(Sampler0,uv-stepUV).rgb
         +texture(Sampler0,uv+vec2(stepUV.x,-stepUV.y)).rgb+texture(Sampler0,uv+vec2(-stepUV.x,stepUV.y)).rgb)*0.25;
-    if (slider.y>0.5) return clamp(dot(base-label,vec3(1))/1.5,0.0,1.0);
+    if (slider.y > 0.5) {
+        float denom = slider.y > 1.5 ? max(dot(base - vec3(0.09), vec3(1.0)) * 0.85, 0.35) : 1.5;
+        return clamp(dot(base - label, vec3(1.0)) / denom, 0.0, 1.0);
+    }
     return clamp(dot(label-base,vec3(1))/max(dot(vec3(1)-base,vec3(1)),0.12),0.0,1.0);
 }
 
@@ -569,13 +575,16 @@ void main() {
     }
     if (tab) {
         vec2 at = bend + local/(1.0+0.12*pc*h)-local;
-        vec3 ink = vec3(tabInk((at+split)/devicePx),tabInk(at/devicePx),tabInk((at-split)/devicePx));
+        vec3 ink = vec3(tabInk((at+split)/devicePx, px),tabInk(at/devicePx, px),tabInk((at-split)/devicePx, px));
         // paintOptions includes the root's 5% black track under the labels.
         vec2 uv=gl_FragCoord.xy/vec2(textureSize(Sampler2,0));
         vec2 stepUV=vec2(1,-1)/vec2(textureSize(Sampler2,0))/devicePx;
         vec3 bed=vec3(texture(Sampler2,uv+(at+split)*stepUV).r,
                       texture(Sampler2,uv+at*stepUV).g,texture(Sampler2,uv+(at-split)*stepUV).b);
-        vec3 trackBed=CLEAR?bed*0.95:(DARK?mix(SURFACE,vec3(1),0.08):vec3(0.95));
+        vec3 trackBed = CLEAR ? (slider.y > 0.5 ? bed * 0.95 : mix(bed, vec3(1.0), 26.0 / 255.0))
+            : DARK ? mix(SURFACE, vec3(1.0), 0.08)
+            : slider.y > 1.5 ? mix(bed, mix(bed, vec3(232.0,235.0,240.0) / 255.0, 184.0 / 255.0),
+                1.0 - smoothstep(8.5, 10.0, abs(point.y + at.y * unit))) : vec3(0.95);
         glass=mix(trackBed,slider.y>0.5?vec3(0.09):vec3(1),ink);
     } else if (tabBarLens) {
         vec2 at = (local / (1.0 + 0.14 * pc * h) - local + bend) / devicePx;
@@ -713,7 +722,7 @@ void main() {
     glass = mix(glass, vec3(1), min(1.0, sharedLight.y + max(own,0.0) * 0.30 * flash.x * max(1.0 - length(fromLight) / span, 0.0)));
     glass += vec3(1.0,0.92,0.86) * smoothstep(0.72, 0.98, 1.0 - h) * down * 0.08 * clear;
     if (tab) {
-        glass = mix(glass, vec3(slider.y > 0.5 ? 0.09 : 1.0), tabInk(vec2(0)) * (1.0 - pc));
+        glass = mix(glass, vec3(slider.y > 0.5 ? 0.09 : 1.0), tabInk(vec2(0), px) * (1.0 - pc));
     } else if (confirm) {
         if (motion.y>0.5) {
             // Draw the original 24-unit chevron/check stroke in the moving lens.

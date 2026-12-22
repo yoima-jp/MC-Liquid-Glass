@@ -150,9 +150,7 @@ public final class GlassTabsController {
         int maxTextPx = Math.max(8, (int) Math.floor((segW - 6) / textScale));
         for (int i = 0; i < count; i++) {
             float cx = trackX + 1 + (float) ((i + 0.5) * segW);
-            // Preserve each tab label's Style (including custom FontDescription) while adding bold.
-            Component styled = labels.get(i).copy().withStyle(s -> s.withBold(true));
-            FormattedCharSequence item = Glass.ellipsize(font, styled, maxTextPx);
+            FormattedCharSequence item = Glass.ellipsize(font, labels.get(i), maxTextPx);
             int color;
             if (!active) {
                 color = 0xff8c8c8c;

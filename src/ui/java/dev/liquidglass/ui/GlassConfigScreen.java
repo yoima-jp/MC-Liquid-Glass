@@ -23,6 +23,7 @@ import net.minecraft.network.chat.Component;
  * and floating bottom Reset / Done buttons outside the sheet.
  */
 public final class GlassConfigScreen extends Screen {
+    private static final int FIXED_CONTENT_H = 186;
     private static final class ConfigSlider extends RangeSlider {
         ConfigSlider(int x, int y, int width, Component message, double value, java.util.function.DoubleConsumer change) {
             super(x, y, width, message, value, change);
@@ -77,7 +78,7 @@ public final class GlassConfigScreen extends Screen {
     protected void init() {
         clearWidgets();
         rows.clear();
-        computeLayout(0);
+        computeLayout();
         int tabW = Math.min(204, sheetW);
         int tabX = (width - tabW) / 2;
         sectionTabs = new GlassTabs(
@@ -114,14 +115,14 @@ public final class GlassConfigScreen extends Screen {
         return sheetY + sheetH + gap;
     }
 
-    private void computeLayout(int desiredContentH) {
+    private void computeLayout() {
         int padX = width < 260 ? 12 : 24;
         sheetW = Math.min(328, Math.max(196, width - padX * 2));
         int gap = height < 240 ? 6 : 10;
         int minMargin = height < 240 ? 6 : 12;
         int chromeH = 20 + gap + gap + 20;
         int maxSheetH = Math.max(60, height - minMargin * 2 - chromeH);
-        int targetSheetH = desiredContentH > 0 ? desiredContentH + 18 : 210;
+        int targetSheetH = FIXED_CONTENT_H + 18;
         sheetH = Math.min(targetSheetH, maxSheetH);
         int totalH = chromeH + sheetH;
         int topY = Math.max(minMargin, (height - totalH) / 2);
@@ -255,7 +256,7 @@ public final class GlassConfigScreen extends Screen {
         }
 
         contentH = y;
-        computeLayout(contentH);
+        computeLayout();
         maxScroll = Math.max(0, contentH - (viewportBottom - viewportTop));
         scrollTarget = Math.clamp(scrollTarget, 0, maxScroll);
         updatePositions();
@@ -287,7 +288,7 @@ public final class GlassConfigScreen extends Screen {
     }
 
     private void updatePositions() {
-        computeLayout(contentH);
+        computeLayout();
         maxScroll = Math.max(0, contentH - (viewportBottom - viewportTop));
         scrollTarget = Math.clamp(scrollTarget, 0, maxScroll);
         double scroll = maxScroll > 0 ? scrollSpring.follow(scrollTarget, 20, 0.92) : 0;
@@ -312,6 +313,7 @@ public final class GlassConfigScreen extends Screen {
         int inner = sheetW - pad * 2;
         int menuW = Math.min(88, Math.max(72, inner / 3));
         int scrollPx = (int) Math.round(scroll);
+        int verticalPad = maxScroll == 0 ? Math.max(0, (viewportBottom - viewportTop - contentH) / 2) : 0;
         for (Row r : rows) {
             if (r.menuRight) {
                 r.widget.setX(x + inner - menuW);
@@ -320,7 +322,7 @@ public final class GlassConfigScreen extends Screen {
                 r.widget.setX(x);
                 r.widget.setWidth(inner);
             }
-            r.widget.setY(viewportTop + r.offsetY - scrollPx);
+            r.widget.setY(viewportTop + verticalPad + r.offsetY - scrollPx);
         }
     }
 

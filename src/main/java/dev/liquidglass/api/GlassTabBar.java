@@ -644,13 +644,10 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
                                   double available, double maxScale, int color, boolean bold) {
         if (available<=0 || color>>>24==0) return;
         var text = label.getVisualOrderText();
-        FormattedCharSequence strong = sink -> text.accept((i,style,cp) -> sink.accept(i,style.withColor((TextColor)null).withBold(true),cp));
-        int boldWidth = font.width(strong);
-        if (boldWidth==0) return;
-        double scale = Math.min(maxScale,available/boldWidth);
-        FormattedCharSequence run = bold?strong:
-            sink -> text.accept((i,style,cp) -> sink.accept(i,style.withColor((TextColor)null).withBold(false),cp));
-        int width = bold?boldWidth:font.width(run);
+        FormattedCharSequence run = sink -> text.accept((i,style,cp) -> sink.accept(i,style.withColor((TextColor)null).withBold(false),cp));
+        int width = font.width(run);
+        if (width==0) return;
+        double scale = Math.min(maxScale,available/width);
         // Minecraft glyph advances include 1px trailing gap and 2px line descent below cap height (7px cap in 9px lineHeight).
         float inkCenterX = Math.max(0f,width-1f)/2f;
         float inkCenterY = Math.max(1f,font.lineHeight-2f)/2f;
