@@ -115,7 +115,7 @@ public class GlassTabs extends GlassButton {
         boolean landing = now<flashUntil;
         double brightness = glow.follow(landing?flashLevel:0,landing?90:11,1);
         double reach = spread.follow(landing || brightness>0.004?1:0,10,1);
-        double p = press.follow(open || apart || moving ? 1:0,16,0.6);
+        double p = press.follow(open || apart || moving ? 1:0,22,0.65);
         double s = Math.clamp(bud.follow(leaving?0:1,16,0.6),0,1.15);
         if (leaving && s<0.02) {
             resetLens();
@@ -123,7 +123,8 @@ public class GlassTabs extends GlassButton {
             p = 0;
             s = 1;
         }
-        double lw = (w-2)*(1+0.12*p)*s, lh = 16*(1+0.35*p)*s;
+        // Grow noticeably taller and wider than the 20-unit bar track while moving/pressed, matching iOS 26 Liquid Glass.
+        double lw = (w-2)*(1+0.24*p)*s, lh = 16*(1+0.56*p)*s;
         if (!held) lit = false;
         if (held && open) {
             hitX = (float)Math.clamp(pointer-center,-lw/2,lw/2);

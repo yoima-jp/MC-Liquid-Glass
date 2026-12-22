@@ -44,6 +44,9 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private int closedHeight;
     private double cardTop, cardHeight;
     private final GlassLens searchHeight = new GlassLens();
+    private boolean searchUpward;
+    private int searchInputY;
+    private double[] searchOrigin;
     private float opacity = 1;
     private final GlassLens pace=new GlassLens(), edge=new GlassLens(), size=new GlassLens(),
         across=new GlassLens(), breadth=new GlassLens();
@@ -215,14 +218,14 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         }
         if (closing==0) {
             // glass-popup.tsx skips motion when the state change came from a key.
-            boolean snap=(grows() || stretches() || morphs()) && minecraft.getLastInputType().isKeyboard();
+            boolean snap=(grows() || stretches() || morphs() || kind==Kind.SEARCH) && minecraft.getLastInputType().isKeyboard();
             for (GlassLens s : List.of(pace,edge,size,across,breadth)) s.place(snap?1:0);
             if (snap && stretches()) {
                 edge.place(0);
                 breadth.place(0);
                 pushed=true;
             }
-            if (morphs()) {
+            if (morphs() || kind==Kind.SEARCH) {
                 breadth.place(0);
                 if (!snap) breadth.kick(1);
             }
@@ -248,10 +251,15 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         y = Math.clamp(y,8,height-h-8);
         if (kind==Kind.SEARCH) {
             x = anchor.getX();
-            y = searchAnchorY();
             w = anchor.getWidth();
+            searchInputY = Math.clamp(searchAnchorY(),4,height-28);
+            // Expand upward when anchored near the bottom (e.g. GlassTabBar) so the input never jumps as matches change.
+            searchUpward = searchInputY+30+22*Math.min(6,Math.max(1,items.size()))>height-4;
+            searchOrigin = anchor instanceof GlassTabBar bar ? bar.trailingActionRect() : null;
+            y = searchInputY;
+            h = 24;
             searchHeight.place(24);
-            input = addRenderableWidget(new GlassInput(x+14,y+2,w-14,title,this::filter) {
+            input = addRenderableWidget(new GlassInput(x+14,searchInputY+2,w-14,title,this::filter) {
                 @Override public void extractWidgetRenderState(GuiGraphicsExtractor gui) {
                     var activeFont = Glass.font();
                     searchIcon(gui,activeFont,GlassPopup.this.x+11,getY()+4);
@@ -292,9 +300,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         matches = input!=null && term.isEmpty()?List.of():java.util.stream.IntStream.range(0,items.size())
             .filter(i->items.get(i).toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT))).boxed().toList();
         if (input!=null) {
-            h = term.isEmpty()?24:Math.min(height-8,30+22*Math.clamp(matches.size(),1,6));
-            y = Math.clamp(searchAnchorY(),4,height-4-h);
-            input.setY(y+8);
+            int maxAvail = searchUpward ? searchInputY+20 : height-4-searchInputY;
+            h = term.isEmpty()?24:Math.min(Math.max(24,maxAvail),30+22*Math.clamp(matches.size(),1,6));
+            y = searchUpward ? searchInputY+24-h : searchInputY;
+            // Keep the search input pinned to its original Y regardless of candidate count.
+            input.setY(searchInputY+8);
         }
         layout();
     }
@@ -354,9 +364,10 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             positionCards();
             return;
         }
-        int top = y+padding()+header();
+        int top = input!=null && searchUpward ? y+padding() : y+padding()+header();
+        int limitY = input!=null && searchUpward ? searchInputY-padding() : y+h-padding();
         int rowHeight=20;
-        for (int n=first;n<matches.size() && top+rowHeight<=y+h-padding();n++) {
+        for (int n=first;n<matches.size() && top+rowHeight<=limitY;n++) {
             int index = matches.get(n);
             int order = n-first;
             String text = items.get(index);
@@ -582,16 +593,53 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     private void search(GuiGraphicsExtractor gui) {
-        int goal = closing==0?h:24;
+        boolean opening = closing==0;
+        double openP = opening ? pace.follow(1,22,0.72) : pace.follow(0,26,0.92);
+        double bounce = breadth.follow(0,20,0.58);
+        landed = !opening && openP<=0.015 && Math.abs(pace.speed())<=0.15;
+        int goal = opening ? h : 24;
         boolean grow = goal>searchHeight.position();
         double mass = grow?7:4, k = grow?586:307;
-        int visible = (int)Math.round(searchHeight.follow(goal,Math.sqrt(k/mass),132/(2*Math.sqrt(k*mass))));
-        Glass.droplet(gui,x,y,w,visible,0);
-        gui.enableScissor(x,y,x+w,y+visible);
-        if (visible>25) gui.fill(x+8,y+24,x+w-8,y+25,Glass.dark()?0x18ffffff:0x18000000);
-        if (matches.isEmpty() && !query.isEmpty()) gui.text(Glass.font(),"—",x+w/2-3,y+32,Glass.muted(0xff474b54),false);
-        super.extractRenderState(gui);
-        gui.disableScissor();
+        int visible = Math.max(24,(int)Math.round(searchHeight.follow(goal,Math.sqrt(k/mass),132/(2*Math.sqrt(k*mass)))));
+        int barTop = searchUpward ? searchInputY+24-visible : searchInputY;
+        double t = Math.clamp(openP,-0.04,1.06);
+        double tc = Math.clamp(openP,0,1);
+        int drawX, drawY, drawW, drawH;
+        if (searchOrigin!=null) {
+            // Morph smoothly from the tab bar's circular search button into the full-width search bar.
+            double ox = searchOrigin[0], oy = searchOrigin[1], ow = searchOrigin[2], oh = searchOrigin[3];
+            double curCX = ox+(x+w/2.0-ox)*t;
+            double curCY = oy+(barTop+visible/2.0-oy)*tc;
+            double curW = Math.max(20,ow+(w-ow)*t);
+            double curH = Math.max(20,oh+(visible-oh)*tc);
+            drawX = (int)Math.round(curCX-curW/2);
+            drawY = (int)Math.round(curCY-curH/2);
+            drawW = (int)Math.round(curW);
+            drawH = (int)Math.round(curH);
+            Glass.droplet(gui,drawX,drawY,drawW,drawH,0);
+        } else {
+            // Standard Search trigger: subtle Liquid Glass focus spring bounce on open/close.
+            float scale = (float)(0.94+0.06*t+0.025*bounce);
+            float cx = x+w/2f, cy = barTop+visible/2f;
+            gui.pose().pushMatrix();
+            gui.pose().translate(cx,cy).scale(scale,scale).translate(-cx,-cy);
+            Glass.droplet(gui,x,barTop,w,visible,0);
+            drawX = x; drawY = barTop; drawW = w; drawH = visible;
+        }
+        if (tc>0.25) {
+            gui.enableScissor(drawX,drawY,drawX+drawW,drawY+drawH);
+            if (visible>25) {
+                int dividerY = searchUpward ? searchInputY-1 : searchInputY+24;
+                gui.fill(x+8,dividerY,x+w-8,dividerY+1,Glass.dark()?0x18ffffff:0x18000000);
+            }
+            if (matches.isEmpty() && !query.isEmpty()) {
+                int emptyY = searchUpward ? barTop+8 : searchInputY+32;
+                gui.text(Glass.font(),"—",x+w/2-3,emptyY,Glass.muted(0xff474b54),false);
+            }
+            super.extractRenderState(gui);
+            gui.disableScissor();
+        }
+        if (searchOrigin==null) gui.pose().popMatrix();
     }
 
     private record Axis(double mid,double half) {}
@@ -726,18 +774,26 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     @Override public void mouseMoved(double mx,double my) {
         super.mouseMoved(mx,my);
-        if (input!=null && mx>=x && mx<x+w && my>=y+27 && my<y+searchHeight.position()-3) {
-            int n = first+(int)((my-y-27)/pitch());
-            if (n<matches.size() && highlight!=n) {
-                highlight = n;
-                layout();
+        if (input!=null) {
+            int listTop = searchUpward ? y+padding() : searchInputY+27;
+            int listBottom = searchUpward ? searchInputY-padding() : (int)(searchInputY+searchHeight.position()-3);
+            if (mx>=x && mx<x+w && my>=listTop && my<listBottom) {
+                int n = first+(int)((my-listTop)/pitch());
+                if (n>=0 && n<matches.size() && highlight!=n) {
+                    highlight = n;
+                    layout();
+                }
             }
         }
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
         if (closing!=0) return true;
-        if (input!=null && e.y()>=y+searchHeight.position() && e.y()<y+h) return true;
+        if (input!=null) {
+            double visible = searchHeight.position();
+            double barTop = searchUpward ? searchInputY+24-visible : searchInputY;
+            if ((e.y()<barTop || e.y()>=barTop+visible) && e.y()>=y && e.y()<y+h) return true;
+        }
         if (e.x()<x || e.x()>=x+w || e.y()<y || e.y()>=y+h) {
             onClose();
             return true;
@@ -781,7 +837,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     public boolean closing() { return closing!=0; }
     @Override public void onClose() {
         if (closing!=0) return;
-        if ((grows() || stretches() || morphs()) && minecraft.getLastInputType().isKeyboard()) {
+        if ((grows() || stretches() || morphs() || kind==Kind.SEARCH) && minecraft.getLastInputType().isKeyboard()) {
             if (anchor instanceof GlassButton button) button.motion.popupReturned(false);
             minecraft.gui.setScreen(parent);
             if (picked>=0) action.accept(picked);
@@ -793,6 +849,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     @Override public void tick() {
         if (closing!=0 && (grows() || morphs() || stretches() ? landed :
+                kind==Kind.SEARCH ? (landed || System.nanoTime()-closing>=280_000_000L) :
                 System.nanoTime()-closing>=(kind==Kind.DIALOG?150000000L:220000000L))) {
             if ((grows() || stretches() || morphs()) && anchor instanceof GlassButton button)
                 button.motion.popupReturned(!morphs());

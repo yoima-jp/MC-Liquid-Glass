@@ -98,6 +98,9 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
     private final IntConsumer onSelect;
     private final GlassLens center = new GlassLens(), lift = new GlassLens(), collapse = new GlassLens();
     private final GlassLens bodyPress = new GlassLens(), actionPress = new GlassLens();
+    private final GlassLens bodyPullX = new GlassLens(), bodyPullY = new GlassLens();
+    private final GlassLens actionPullX = new GlassLens(), actionPullY = new GlassLens();
+    private final GlassLens bodyGrow = new GlassLens(), actionGrow = new GlassLens();
     private final GlassLens light = new GlassLens(), glow = new GlassLens(), spread = new GlassLens();
     private List<Tab> tabs;
     private int selected;
@@ -111,7 +114,7 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
     private boolean minimized, minimizedTouched, dragging, traveling, actionFocused, actionHovered;
     private Part pressed = Part.NONE;
     private int pressedTab;
-    private double downX, pointerX, pointerY;
+    private double downX, downY, pointerX, pointerY;
     private float lensHitX, lensHitY;
     private long flashUntil;
 
@@ -314,12 +317,20 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         double gap = action?Math.min(Math.max(4,Math.round(height*8f/62f)),width/3.0):0;
         double diameter = Math.min(height,(width-gap)/(action?2:1));
         double expandedWidth = action?width-diameter-gap:width;
-        double compactSize = diameter*0.86;
+        double compactSize = Math.round(diameter*0.86);
         double barHeight = mix(diameter,compactSize,compact);
         double barWidth = mix(expandedWidth,compactSize,compact);
         double pad = Math.min(Math.max(2,Math.round(height*4f/62f)),barHeight/4);
         return new Layout(getX(),getY()+height/2.0,barWidth,barHeight,pad,
             getX()+width-diameter/2,action?diameter:0);
+    }
+
+    /** Returns {centerX, centerY, width, height} of the trailing action capsule for search popup morphing, or null. */
+    double[] trailingActionRect() {
+        if (trailingAction==null) return null;
+        var layout = currentLayout();
+        if (layout.actionSize()<=0) return null;
+        return new double[]{layout.actionX(),layout.middleY(),layout.actionSize(),layout.actionSize()};
     }
 
     private static double mix(double from, double to, double amount) { return from+(to-from)*amount; }
@@ -337,7 +348,7 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         pendingMinimized = null;
         actionFocused = pressed==Part.ACTION;
         pointerX = downX = event.x();
-        pointerY = event.y();
+        pointerY = downY = event.y();
         dragging = false;
         if (pressed==Part.TABS) pressedTab = tabAt(layout,pointerX);
     }
@@ -437,15 +448,36 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         double compact = Math.clamp(collapse.follow(minimized?1:0,SETTLE,0.85),0,1);
         var layout = layout(compact);
         boolean tabsHeld = isActive() && pressed==Part.TABS;
+        boolean compactHeld = isActive() && pressed==Part.COMPACT;
+        boolean bodyHeld = tabsHeld || compactHeld;
         boolean actionHeld = isActive() && pressed==Part.ACTION;
-        actionHovered = isHovered() && layout.hit(gui.mouseX(),gui.mouseY(),minimized)==Part.ACTION;
+        var hoverPart = isHovered()?layout.hit(gui.mouseX(),gui.mouseY(),minimized):Part.NONE;
+        actionHovered = hoverPart==Part.ACTION;
+        boolean bodyHovered = hoverPart==Part.TABS || hoverPart==Part.COMPACT;
+
+        // Apply Liquid Glass rubber-band pull & squash matching GlassMotion so dragging/pulling feels alive.
+        double bodySize = 2*Math.max(layout.width(),layout.height());
+        double pullOffX = !bodyHeld ? 0 : compactHeld ? (pointerX-downX)
+            : (pointerX-Math.clamp(pointerX,layout.left(),layout.left()+layout.width()));
+        double pullOffY = !bodyHeld ? 0 : (pointerY-downY);
+        double bx = rubberPull(bodyPullX,pullOffX,layout.width(),bodySize,compactHeld,bodyHeld);
+        double by = rubberPull(bodyPullY,pullOffY,layout.height(),bodySize,true,bodyHeld);
+        double bkx = pullScale(bodyPullX,layout.width(),compactHeld);
+        double bky = pullScale(bodyPullY,layout.height(),true);
+        double bgrow = 1+bodyGrow.follow(bodyHeld?0.03:bodyHovered?0.015:0,16,0.6);
+        double bsx = bgrow*bkx/Math.sqrt(bky);
+        double bsy = bgrow*bky/Math.sqrt(bkx);
+        double movedW = layout.width()*bsx, movedH = layout.height()*bsy;
+        var movedLayout = new Layout(layout.middleX()+bx-movedW/2,layout.middleY()+by,
+            movedW,movedH,layout.pad(),layout.actionX(),layout.actionSize());
+
         double target = tabFraction(tabsHeld?pressedTab:selected);
         double end = 0.5/tabs.size();
         boolean tracking = tabsHeld && dragging;
-        if (tracking) target = Math.clamp(layout.fraction(pointerX),end,1-end);
+        if (tracking) target = Math.clamp(movedLayout.fraction(pointerX),end,1-end);
         double position = center.follow(target,tracking?32:SETTLE,tracking?0.90:0.85);
-        double speed = center.speed()*layout.span();
-        boolean moving = Math.abs(position-target)*layout.span()>0.25 || Math.abs(speed)>4;
+        double speed = center.speed()*movedLayout.span();
+        boolean moving = Math.abs(position-target)*movedLayout.span()>0.25 || Math.abs(speed)>4;
         long now = System.nanoTime();
         if (traveling && !moving && !tabsHeld && !minimized) {
             flashUntil = now+50_000_000L;
@@ -457,16 +489,17 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         double open = Math.clamp(lift.follow(floating?1:0,floating?26:16,floating?0.68:0.78),0,1.18);
         double openClamped = Math.min(open,1);
         double flatten = GlassLens.smooth(0.22,0.85,compact);
-        double cx = mix(layout.at(Math.clamp(position,end,1-end)),layout.middleX(),flatten);
-        double cy = layout.middleY();
-        double pillWidth = mix(layout.span()/tabs.size(),layout.span(),flatten);
-        double pillHeight = layout.height()-2*layout.pad();
+        double cx = mix(movedLayout.at(Math.clamp(position,end,1-end)),movedLayout.middleX(),flatten);
+        double lensDriftY = tabsHeld ? Math.clamp((pointerY-downY)*0.22,-5,5)*openClamped : 0;
+        double cy = movedLayout.middleY();
+        double pillWidth = mix(movedLayout.span()/tabs.size(),movedLayout.span(),flatten);
+        double pillHeight = movedLayout.height()-2*movedLayout.pad();
         double stretch = Math.min(Math.abs(speed)*0.00045,0.08)*openClamped;
         double lensWidth = pillWidth*(1+0.26*open+stretch);
         double lensHeight = pillHeight*(1+0.54*open-0.45*stretch);
         if (tabsHeld) {
             lensHitX = (float)Math.clamp(pointerX-cx,-lensWidth/2,lensWidth/2);
-            lensHitY = (float)Math.clamp(pointerY-cy,-lensHeight/2,lensHeight/2);
+            lensHitY = (float)Math.clamp(pointerY-(cy+lensDriftY),-lensHeight/2,lensHeight/2);
         }
         float shine = (float)light.follow(tabsHeld?1:0,22,1);
         boolean landing = now<flashUntil;
@@ -476,9 +509,9 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         boolean pale = Glass.light();
         // Match the iOS 26 system blue tint (#0088FF light, #2997FF dark) unless overridden.
         int accent = accentColor!=null?accentColor:pale?0xff0088ff:0xff2997ff;
-        float press = (float)bodyPress.follow(tabsHeld || isActive() && pressed==Part.COMPACT?1:0,17.6,0.59);
-        Glass.capsule(gui,layout.middleX(),cy,layout.width(),layout.height(),press,
-            (float)(pointerX-layout.middleX()),(float)(pointerY-cy),0,0,0,alpha);
+        float press = (float)bodyPress.follow(bodyHeld?1:0,17.6,0.59);
+        Glass.capsule(gui,movedLayout.middleX(),cy,movedLayout.width(),movedLayout.height(),press,
+            (float)(pointerX-movedLayout.middleX()),(float)(pointerY-cy),0,0,0,alpha);
         var activeFont = font();
         Glass.withFont(activeFont, () -> drawAction(gui,layout,actionHeld,accent,alpha));
 
@@ -490,22 +523,45 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         if (pillStrength>0.004) {
             pill(gui,cx,cy,pillWidth,pillHeight,opacity(restingPill,pillStrength));
         }
-        Glass.withFont(activeFont, () -> drawContents(gui,activeFont,layout,flatten,cx,lensWidth,accent,alpha,pale));
+        Glass.withFont(activeFont, () -> drawContents(gui,activeFont,movedLayout,flatten,cx,lensWidth,accent,alpha,pale));
         if (lensAlpha*alpha>0.004) {
-            Glass.tabBarLens(gui,cx,cy,lensWidth,lensHeight,openClamped,lensHitX,lensHitY,shine,brightness,reach,lensAlpha*alpha);
+            Glass.tabBarLens(gui,cx,cy+lensDriftY,lensWidth,lensHeight,openClamped,lensHitX,lensHitY,shine,brightness,reach,lensAlpha*alpha);
         }
         handleCursor(gui);
+    }
+
+    private static double rubberPull(GlassLens spring, double offset, double length, double size, boolean small, boolean held) {
+        double limit = small ? Math.min(7,2+0.12*length) : Math.min(6,2+0.025*length);
+        double target = offset*0.45/(1+Math.abs(offset)*0.45/Math.max(limit,0.5));
+        double omega = 2*Math.PI/(held?0.18+0.0005*size:0.48);
+        return spring.follow(held?target:0,omega,held?1:0.58);
+    }
+
+    private static double pullScale(GlassLens spring, double length, boolean small) {
+        return 1+Math.min(small?0.16:0.08,0.45*Math.abs(spring.position())/Math.max(length,1)+0.00006*Math.abs(spring.speed()));
     }
 
     private void drawAction(GuiGraphicsExtractor gui, Layout layout, boolean held, int accent, float alpha) {
         float press = (float)actionPress.follow(held?1:0,17.6,0.59);
         if (trailingAction==null) return;
-        double x = layout.actionX(), y = layout.middleY(), diameter = layout.actionSize();
-        Glass.capsule(gui,x,y,diameter,diameter,press,(float)(pointerX-x),(float)(pointerY-y),
+        double diameter = layout.actionSize();
+        double ax = rubberPull(actionPullX,held?pointerX-downX:0,diameter,2*diameter,true,held);
+        double ay = rubberPull(actionPullY,held?pointerY-downY:0,diameter,2*diameter,true,held);
+        double akx = pullScale(actionPullX,diameter,true);
+        double aky = pullScale(actionPullY,diameter,true);
+        double agrow = 1+actionGrow.follow(held?0.06:actionHovered?0.03:0,16,0.6);
+        double asx = agrow*akx/Math.sqrt(aky);
+        double asy = agrow*aky/Math.sqrt(akx);
+        double x = layout.actionX()+ax, y = layout.middleY()+ay;
+        Glass.capsule(gui,x,y,diameter*asx,diameter*asy,press,(float)(pointerX-x),(float)(pointerY-y),
             Math.clamp(press,0,1),0,0,alpha);
         boolean highlighted = held || isFocused() && actionFocused;
-        trailingAction.icon().draw(gui,(int)Math.round(x),(int)Math.round(y),
-            opacity(highlighted?accent:Glass.ink(),alpha),highlighted);
+        int ix = (int)Math.round(x), iy = (int)Math.round(y);
+        var pose = gui.pose();
+        pose.pushMatrix();
+        pose.translate((float)(x-ix),(float)(y-iy));
+        trailingAction.icon().draw(gui,ix,iy,opacity(highlighted?accent:Glass.ink(),alpha),highlighted);
+        pose.popMatrix();
     }
 
     private void drawContents(GuiGraphicsExtractor gui, Font font, Layout layout, double compact, double cx, double lensWidth,
@@ -545,8 +601,14 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
             double lift = Math.min(5,layout.height()*0.16)*(1-compact);
             double cy = layout.middleY();
             if (tab.icon()!=null) {
-                int y = (int)Math.round(cy-(stacked?lift:0));
-                tab.icon().draw(gui,(int)Math.round(x),y,opacity(color,alpha*(activeTab?1:1-compact)),accent);
+                double iconY = cy-(stacked?lift:0);
+                int ix = (int)Math.round(x), iy = (int)Math.round(iconY);
+                // Preserve subpixel centering so icons sit dead-center inside compact circular capsules.
+                var pose = gui.pose();
+                pose.pushMatrix();
+                pose.translate((float)(x-ix),(float)(iconY-iy));
+                tab.icon().draw(gui,ix,iy,opacity(color,alpha*(activeTab?1:1-compact)),accent);
+                pose.popMatrix();
             }
             if (tab.label()!=null && (!stacked || compact<1)) {
                 int ink = opacity(color,alpha*(activeTab && !stacked?1:1-compact));

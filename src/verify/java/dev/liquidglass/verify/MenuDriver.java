@@ -678,7 +678,11 @@ abstract class MenuDriver {
                     screen.mouseReleased(drag);
                     if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup))
                         throw new AssertionError("Tab bar search action did not open GlassPopup search");
-                    ((dev.liquidglass.api.GlassInput)mc.gui.screen().children().getFirst()).setValue("toas");
+                    var searchInput = (dev.liquidglass.api.GlassInput)mc.gui.screen().children().getFirst();
+                    int inputYBefore = searchInput.getY();
+                    searchInput.setValue("toas");
+                    if (searchInput.getY()!=inputYBefore)
+                        throw new AssertionError("Search input moved when suggestions appeared ("+inputYBefore+" -> "+searchInput.getY()+")");
                 }
                 if (t==62) Shots.request="tabBarSearch";
                 if (t==68) {

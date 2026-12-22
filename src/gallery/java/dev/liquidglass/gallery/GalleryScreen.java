@@ -191,16 +191,20 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
 
     private static GlassTabBar.Icon pixelIcon(String... rows) {
         return (g,x,y,color,selected)->{
-            int left = x-rows[0].length()/2, top = y-rows.length/2;
+            var pose = g.pose();
+            pose.pushMatrix();
+            // Offset by exact half-size so odd-width (e.g. 7x7) icons stay geometrically centered.
+            pose.translate(x-rows[0].length()/2f,y-rows.length/2f);
             for (int row=0;row<rows.length;row++) {
                 String pixels = rows[row];
                 for (int start=pixels.indexOf('#');start>=0;) {
                     int end = start+1;
                     while (end<pixels.length() && pixels.charAt(end)=='#') end++;
-                    g.fill(left+start,top+row,left+end,top+row+1,color);
+                    g.fill(start,row,end,row+1,color);
                     start = pixels.indexOf('#',end);
                 }
             }
+            pose.popMatrix();
         };
     }
 

@@ -671,7 +671,7 @@ void main() {
                 vec3 outerPatch = surroundings(above/devicePx, across);
                 vec3 innerPatch = surroundings(below/devicePx, across);
                 if (tab && motion.z>0.0) {
-                    vec2 rest = halfLens / vec2(1.0+0.12*p,1.0+0.35*p);
+                    vec2 rest = halfLens / vec2(1.0+0.24*p,1.0+0.56*p);
                     outerPatch = mix(outerPatch,vec3(1),motion.z*selectionCoverage(local+above,across*devicePx,rest,unit));
                     innerPatch = mix(innerPatch,vec3(1),motion.z*selectionCoverage(local+below,across*devicePx,rest,unit));
                 }
