@@ -233,6 +233,25 @@ abstract class MenuDriver {
             case 602 -> Shots.request = "optionsUniform";
             case 606 -> {
                 dev.liquidglass.api.Glass.setDefaultFont(null);
+                try {
+                    Class<?> cls = Class.forName("dev.liquidglass.ui.GlassConfigScreen");
+                    var screenCls = net.minecraft.client.gui.screens.Screen.class;
+                    var config = screenCls.cast(cls.getConstructor(screenCls).newInstance(mc.gui.screen()));
+                    mc.gui.setScreen(config);
+                } catch (Exception e) {
+                    throw new AssertionError("Failed to open GlassConfigScreen", e);
+                }
+            }
+            case 614 -> Shots.request = "configAppearance";
+            case 618 -> {
+                var tabs = mc.gui.screen().children().getFirst();
+                if (tabs instanceof dev.liquidglass.api.GlassTabs gt) {
+                    gt.select(1);
+                }
+            }
+            case 624 -> Shots.request = "configModules";
+            case 628 -> {
+                mc.gui.screen().onClose();
                 mc.stop();
             }
         }

@@ -26,6 +26,23 @@ sourceSets {
     gallery
 }
 
+repositories {
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    uiCompileOnly 'maven.modrinth:modmenu:22.0.0-rc.3'
+    uiCompileOnly 'maven.modrinth:sodium:mc26.4-0.9.4-fabric'
+    uiCompileOnly 'maven.modrinth:iris:1.12.5+26.4.1-fabric'
+    uiCompileOnly 'maven.modrinth:reeses-sodium-options:mc26.4-2.2.9+fabric'
+    uiCompileOnly 'maven.modrinth:cloth-config:26.4.173+fabric'
+    uiCompileOnly 'maven.modrinth:yacl:3.9.12+26.4-fabric'
+}
+
 loom {
     mods {
         liquidglass { sourceSet sourceSets.main }

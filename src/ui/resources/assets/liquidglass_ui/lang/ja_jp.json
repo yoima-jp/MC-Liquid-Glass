@@ -1,0 +1,19 @@
+{
+  "liquidglass_ui.title": "Liquid Glass",
+  "liquidglass_ui.appearance": "外観",
+  "liquidglass_ui.ui_mods": "UI / Mod",
+  "liquidglass_ui.font_default": "標準",
+  "liquidglass_ui.font_uniform": "Uniform",
+  "liquidglass_ui.font_alt": "Alt",
+  "liquidglass_ui.tint": "濃さ",
+  "liquidglass_ui.refraction": "屈折",
+  "liquidglass_ui.shadow": "影",
+  "liquidglass_ui.strong_refraction": "強い屈折",
+  "liquidglass_ui.buttons": "ボタン・操作",
+  "liquidglass_ui.inputs": "入力欄・検索",
+  "liquidglass_ui.tooltips": "ツールチップ",
+  "liquidglass_ui.toasts": "トースト",
+  "liquidglass_ui.mod_compat": "Mod 互換",
+  "liquidglass_ui.reset": "リセット",
+  "liquidglass_ui.done": "完了"
+}

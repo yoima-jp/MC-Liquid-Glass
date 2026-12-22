@@ -269,7 +269,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                     if (suggest && end<getRight()) {
                         gui.enableScissor(end,getY()-3,getRight(),getY()+12);
                         int compW = activeFont.width(completionComponent);
-                        Glass.pill(gui,end,getY()-2,compW,12,Glass.dark()?0x21ffffff:0x21000000);
+                        Glass.pill(gui,end,getY()-2,compW,12,Glass.light() ? 0x21000000 : 0x21ffffff);
                         gui.text(activeFont,completionComponent,end,getY(),Glass.panelText(),false);
                         if (!category.isEmpty()) gui.text(activeFont," — "+category,end+compW,getY(),Glass.muted(0xff858585),false);
                         gui.disableScissor();
@@ -283,7 +283,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             });
             input.setTextColor(Glass.muted(0xff151921));
             input.setTextShadow(false);
-            input.setHint(title.copy().withStyle(net.minecraft.network.chat.Style.EMPTY.withColor(Glass.dark()?0xdfdfdf:0x515867)));
+            input.setHint(title.copy().withStyle(net.minecraft.network.chat.Style.EMPTY.withColor(Glass.light() ? 0x515867 : 0xdfdfdf)));
             input.setValue(query);
             setInitialFocus(input);
         }
@@ -391,7 +391,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                     if (input==null && isHighlighted() || input!=null
                             && !matches.isEmpty() && matches.get(highlight)==index) {
                         Glass.pill(gui,getX(),getY()+rise,getWidth(),20,
-                            ((int)(visible*24)<<24)|(Glass.dark() || input==null && !Glass.light()?0xffffff:0));
+                            ((int)(visible*24)<<24)|(Glass.light() ? 0 : 0xffffff));
                     }
                     var label = getMessage();
                     if (kind==Kind.SELECT && anchor.getMessage().getString().equals(label.getString()))
@@ -630,7 +630,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             gui.enableScissor(drawX,drawY,drawX+drawW,drawY+drawH);
             if (visible>25) {
                 int dividerY = searchUpward ? searchInputY-1 : searchInputY+24;
-                gui.fill(x+8,dividerY,x+w-8,dividerY+1,Glass.dark()?0x18ffffff:0x18000000);
+                gui.fill(x+8,dividerY,x+w-8,dividerY+1,Glass.light() ? 0x18000000 : 0x18ffffff);
             }
             if (matches.isEmpty() && !query.isEmpty()) {
                 int emptyY = searchUpward ? barTop+8 : searchInputY+32;

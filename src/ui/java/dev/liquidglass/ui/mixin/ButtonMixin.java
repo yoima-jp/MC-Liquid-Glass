@@ -133,6 +133,7 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIII)V"))
     private void liquidglass$button(GuiGraphicsExtractor gui, GuiPipeline pipeline, Identifier sprite,
                                      int x, int y, int width, int height, int color) {
+        if (!dev.liquidglass.ui.GlassUiConfig.buttonsEnabled()) { gui.blitSprite(pipeline, sprite, x, y, width, height, color); return; }
         liquidglass$standard = true;
         liquidglass$motion.draw(gui, this, sprite.getPath().equals("widget/button_highlighted"), liquidglass$isPressed(), -1);
     }

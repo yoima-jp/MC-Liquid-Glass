@@ -92,7 +92,7 @@ public final class SearchDropdownOverlay {
             }
             if (i == activeHighlight) {
                 GlassUi.pill(gui, dropX + 3, ry, dropW - 6, ROW_H,
-                    GlassUi.dark() ? 0x26ffffff : 0x1c000000);
+                    GlassUi.light() ? 0x1c000000 : 0x26ffffff);
             }
             int catW = activeCategory.isEmpty() ? 0 : font.width(activeCategory) + 8;
             int maxTextW = Math.max(24, dropW - 26 - catW);

@@ -21,7 +21,7 @@ abstract class TooltipRenderUtilMixin {
     @Inject(method = "extractTooltipBackground", at = @At("HEAD"), cancellable = true)
     private static void liquidglass$tooltipPane(GuiGraphicsExtractor gui, int x, int y, int width, int height,
                                                 Identifier style, CallbackInfo ci) {
-        if (style != null) return;
+        if (!GlassUiConfig.tooltipsEnabled() || style != null) return;
         int bx = x - 6;
         int by = y - 6;
         int bw = width + 12;

@@ -1,0 +1,19 @@
+{
+  "liquidglass_ui.title": "Liquid Glass",
+  "liquidglass_ui.appearance": "Appearance",
+  "liquidglass_ui.ui_mods": "UI & Mods",
+  "liquidglass_ui.font_default": "Default",
+  "liquidglass_ui.font_uniform": "Uniform",
+  "liquidglass_ui.font_alt": "Alt",
+  "liquidglass_ui.tint": "Tint",
+  "liquidglass_ui.refraction": "Refraction",
+  "liquidglass_ui.shadow": "Shadow",
+  "liquidglass_ui.strong_refraction": "Strong Refraction",
+  "liquidglass_ui.buttons": "Buttons & Controls",
+  "liquidglass_ui.inputs": "Inputs & Search",
+  "liquidglass_ui.tooltips": "Tooltips",
+  "liquidglass_ui.toasts": "Toasts",
+  "liquidglass_ui.mod_compat": "Mod Compat",
+  "liquidglass_ui.reset": "Reset",
+  "liquidglass_ui.done": "Done"
+}

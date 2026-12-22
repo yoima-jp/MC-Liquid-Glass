@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MenuTabButtonMixin {
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"), cancellable = true)
     private void liquidglass$skipVanillaTab(GuiGraphicsExtractor gui, CallbackInfo ci) {
+        if (!GlassUiConfig.buttonsEnabled()) return;
         ci.cancel();
     }
 }

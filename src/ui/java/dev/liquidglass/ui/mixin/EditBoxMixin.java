@@ -87,6 +87,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Override
     public boolean liquidglass$clearSearchOnEscape() {
+        if (!GlassUiConfig.inputsEnabled()) return false;
         if (liquidglass$isGlassInput() || !isActive() || !isEditable || !liquidglass$isSearch() || value == null || value.isEmpty()) {
             return false;
         }
@@ -137,6 +138,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Unique
     private void liquidglass$syncFont() {
+        if (!GlassUiConfig.inputsEnabled()) return;
         if (liquidglass$isGlassInput()) return;
         var access = (EditBoxAccess) this;
         if (liquidglass$originalFont == null) liquidglass$originalFont = access.liquidglass$font();
@@ -176,6 +178,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "updateTextPosition", at = @At("RETURN"))
     private void liquidglass$offsetTextForMagnifier(CallbackInfo ci) {
+        if (!GlassUiConfig.inputsEnabled()) return;
         if (liquidglass$isGlassInput()) return;
         if (liquidglass$hasInlineMagnifier()) {
             textX += 14;
@@ -186,6 +189,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "getInnerWidth", at = @At("RETURN"), cancellable = true)
     private void liquidglass$adjustInnerWidth(CallbackInfoReturnable<Integer> cir) {
+        if (!GlassUiConfig.inputsEnabled()) return;
         if (liquidglass$isGlassInput()) return;
         int inner = cir.getReturnValue();
         if (liquidglass$hasInlineMagnifier()) inner -= 14;
@@ -198,6 +202,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "onClick", at = @At("HEAD"), cancellable = true)
     private void liquidglass$clickClearDroplet(MouseButtonEvent event, boolean doubleClick, CallbackInfo ci) {
+        if (!GlassUiConfig.inputsEnabled()) return;
         if (liquidglass$isGlassInput()) return;
         liquidglass$syncFont();
         if (liquidglass$hasDropletClear() && value != null && !value.isEmpty() && event.isLeftMouse()) {
@@ -238,6 +243,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void liquidglass$searchKeys(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        if (!GlassUiConfig.inputsEnabled()) return;
         liquidglass$syncFont();
         if (!isActive() || !isFocused() || !liquidglass$isSearch()) return;
         liquidglass$refreshSuggestions();
@@ -279,6 +285,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
     private void liquidglass$field(GuiGraphicsExtractor gui, GuiPipeline pipeline, Identifier sprite,
                                     int x, int y, int width, int height) {
+        if (!GlassUiConfig.inputsEnabled()) { gui.blitSprite(pipeline, sprite, x, y, width, height); return; }
         boolean apart = liquidglass$hasDropletClear() && value != null && !value.isEmpty();
         double gap = liquidglass$drop.follow(apart ? 1 : 0, apart ? 5 : 13, apart ? 0.72 : 0.7);
         Glass.droplet(gui, x, y, width, height, gap);
@@ -303,6 +310,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
     private void liquidglass$borderlessSearchBackdrop(GuiGraphicsExtractor gui, CallbackInfo ci) {
+        if (!GlassUiConfig.inputsEnabled()) return;
         if (liquidglass$isGlassInput()) return;
         liquidglass$syncFont();
         if (!isVisible() || bordered || !liquidglass$isSearch()) return;
@@ -326,6 +334,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "extractWidgetRenderState", at = @At("RETURN"))
     private void liquidglass$afterRender(GuiGraphicsExtractor gui, CallbackInfo ci) {
+        if (!GlassUiConfig.inputsEnabled()) return;
         if (liquidglass$isGlassInput() || !isVisible()) return;
         if (!liquidglass$isSearch()) return;
 
@@ -343,7 +352,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
             if (endX + 4 < maxRight) {
                 gui.enableScissor(endX, textY - 2, maxRight, textY + 11);
                 int cw = font.width(completion);
-                GlassUi.pill(gui, endX, textY - 1, cw + 2, 11, GlassUi.dark() ? 0x28ffffff : 0x24000000);
+                GlassUi.pill(gui, endX, textY - 1, cw + 2, 11, GlassUi.light() ? 0x24000000 : 0x28ffffff);
                 gui.text(font, completion, endX + 1, textY, GlassUi.muted(0xffcfcfcf), false);
                 gui.disableScissor();
             }

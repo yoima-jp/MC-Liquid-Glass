@@ -127,6 +127,7 @@ abstract class CheckboxMixin extends AbstractButton {
         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIII)V"))
     private void liquidglass$box(GuiGraphicsExtractor gui, GuiPipeline pipeline, Identifier sprite,
                                   int x, int y, int width, int height, int color) {
+        if (!dev.liquidglass.ui.GlassUiConfig.buttonsEnabled()) { gui.blitSprite(pipeline, sprite, x, y, width, height, color); return; }
         var box = (Checkbox)(Object)this;
         liquidglass$motion.toggle(gui,x,y,height,true,MouseState.isLeftDown() && box.isHovered() && box.isFocused(),
             box.selected()?1:0,false,box.getAlpha()*(box.isActive()?1:0.4f));

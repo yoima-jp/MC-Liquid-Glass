@@ -9,12 +9,24 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 | JAR | 役割 | 必要な Liquid Glass Mod |
 | --- | --- | --- |
 | liquid-glass-api-2.0.0+26.4.jar | GPU 描画と部品。単独では標準 UI の外観を変えません | なし |
-| liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーション付きレシピブック、ツールチップ、トースト波紋、スクロールバー、選択枠、確認ダイアログ） | API |
+| liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーション付きレシピブック、ツールチップ、トースト波紋、スクロールバー、選択枠、確認ダイアログ）。Mod Menu 設定画面および定番 Mod 互換（Sodium / Reese's Sodium Options / Iris / YACL / Cloth Config / Mod Menu）を同梱 | API |
 | liquid-glass-test-2.0.0+26.4.jar | F8 で 28 例 + iOS タブバーの操作画面を開閉 | API |
 
 通常プレイは API と UI、部品の確認だけなら API と Test を使います。3つを同時に入れることもできます。独自のテクスチャを描く一般的なボタンや HUD は置換対象外です（レシピブックの開閉・フィルターボタンは除く）。クリエイティブインベントリのカテゴリタブと検索欄はバニラのまま残します。
 
-メニューを開いて **F9** を押すと背景の屈折が通常と強で切り替わります。通常は macOS の Clear に合わせた設定です。強では縁からさらに内側まで背景が折り返します。設定は標準 UI とテスト画面に共通で、ゲームを再起動すると通常に戻ります。
+メニューを開いて **F9** を押すと背景の屈折が通常と強で切り替わります。通常は macOS の Clear に合わせた設定です。強では縁からさらに内側まで背景が折り返します。
+
+`liquid-glass-ui` と **Mod Menu** を一緒に導入すると、Mod Menu の設定ボタンから Liquid Glass の設定画面を開けます。設定は `config/liquid-glass-ui.json` に自動保存され、起動時に復元されます。
+
+- **外観**: テーマ（Clear / Light / Dark）、濃さ（Tint）、屈折（Refraction）、影（Shadow）、強い屈折、フォント（標準 / Uniform / Alt、または JSON で任意の `namespace:font` 指定）
+- **UI / Mod**: ボタン・操作、入力欄・検索、ツールチップ、トースト、Mod 互換の個別 ON/OFF
+
+定番の 26.4 対応 Mod についても、導入されている場合のみ自動で互換処理が有効になります（未導入でもそのまま動作します）。
+
+- **Sodium / Reese's Sodium Options**: ボタン、サイドバー／タブ、オプション行、検索欄、トグル（緑スイッチ）を Liquid Glass 化
+- **Iris**: `GuiUtil` 経由のシェーダー設定ボタンおよびパネルを Liquid Glass 化
+- **YACL (YetAnotherConfigLib)**: コントロールボタン矩形および TickBox トグルを Liquid Glass 化
+- **Mod Menu / Cloth Config**: バニラウィジェット継承コントロールが自動で Liquid Glass 化されます
 
 F8 と比較用の本家ページは標準で白背景です。F8 画面で F7 を押すとクリア → ライト → ダークの順に切り替わります。テーマはテスト画面だけに適用し、開き直すと全体の既定値に戻ります。F6 で格子、Shift + F6 で文字と斜めの道路がある地図に切り替わります。同じキーをもう一度押すと白に戻ります。標準 UI の背景は従来どおりです。F8 画面は狭いときに余白でスクロールできます。Esc で戻ります。
 
@@ -49,7 +61,7 @@ API の [GlassStyle](src/main/java/dev/liquidglass/api/GlassStyle.java) は変�
 
 | プリセット | ボタンとレイヤーの着色 | API の文字 |
 | --- | --- | --- |
-| `GlassStyle.CLEAR` | 白 15%。スライダーやタブの操作中も背後の景色を表示 | 通常は白。画面が `Glass.LightBackground` なら濃色 |
+| `GlassStyle.CLEAR` | 白 15%。入力欄・ポップアップ・カード・タブ選択も含め白塗りせず背景を透かす | 通常は白。画面が `Glass.LightBackground` なら濃色 |
 | `GlassStyle.LIGHT` | 白 60%。本家の明るい配色 | 濃色 |
 | `GlassStyle.DARK` | 黒 60%。暗いカードとレール | 白 |
 

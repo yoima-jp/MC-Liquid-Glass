@@ -128,14 +128,15 @@ public final class GlassTabsController {
         double shine = light.follow(lit ? 1 : 0, 2 * Math.PI / (lit ? 0.24 : 0.42), lit ? 0.8 : 1);
 
         boolean dark = GlassUi.dark();
+        boolean clearMode = Glass.style().mode() == dev.liquidglass.api.GlassStyle.Mode.CLEAR;
         boolean lightTheme = GlassUi.light();
-        int selection = dark ? 0x404040 : 0xffffff;
-        GlassUi.pill(gui, trackX, trackY, trackW, trackH, dark ? 0x20ffffff : 0x16000000);
+        GlassUi.pill(gui, trackX, trackY, trackW, trackH, dark ? 0x20ffffff : (clearMode && !lightTheme ? 0x20ffffff : 0x16000000));
 
         boolean flat = p < 0.005 && Math.abs(center - target) < 0.1;
         if (flat) {
+            int selectionArgb = dark ? 0xff404040 : clearMode ? (lightTheme ? 0x24000000 : 0x38ffffff) : 0xffffffff;
             GlassUi.pill(gui, trackX + (int) Math.round(center - lw / 2), trackY + 2,
-                Math.max(4, (int) Math.round(lw)), pillH, 0xff000000 | selection);
+                Math.max(4, (int) Math.round(lw)), pillH, selectionArgb);
         }
 
         boolean hoveredTrack = gui.mouseX() >= trackX && gui.mouseX() < trackX + trackW
@@ -155,6 +156,9 @@ public final class GlassTabsController {
                 color = 0xff8c8c8c;
             } else if (dark) {
                 color = i == selected || hoveredIndex == i ? -1 : 0xffa3a3a3;
+            } else if (clearMode) {
+                color = lightTheme ? (i == selected || hoveredIndex == i ? 0xff171717 : 0xff5a5a5a)
+                    : (i == selected || hoveredIndex == i ? -1 : 0xffcccccc);
             } else if (flat && i == selected) {
                 color = 0xff171717;
             } else if (lightTheme) {

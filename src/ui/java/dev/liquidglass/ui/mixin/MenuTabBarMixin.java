@@ -58,6 +58,7 @@ abstract class MenuTabBarMixin extends TabNavigationBar {
 
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"), cancellable = true)
     private void liquidglass$renderTabBar(GuiGraphicsExtractor gui, CallbackInfo ci) {
+        if (!GlassUiConfig.buttonsEnabled()) return;
         int[] b = liquidglass$bounds();
         if (b == null) return;
         List<Component> labels = new ArrayList<>(tabButtons.size());
@@ -82,6 +83,7 @@ abstract class MenuTabBarMixin extends TabNavigationBar {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (!GlassUiConfig.buttonsEnabled()) return super.mouseClicked(event, doubleClick);
         int[] b = liquidglass$bounds();
         if (b != null && event.isLeftMouse() && isActive()) {
             int selected = liquidglass$selectedIndex();
@@ -94,6 +96,7 @@ abstract class MenuTabBarMixin extends TabNavigationBar {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (!GlassUiConfig.buttonsEnabled()) return super.mouseDragged(event, dx, dy);
         int[] b = liquidglass$bounds();
         if (b != null && liquidglass$tabs.isHeld()) {
             return liquidglass$tabs.drag(event, b[0], b[1], b[3]);

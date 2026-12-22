@@ -73,7 +73,7 @@ public final class GlassUi {
     }
 
     public static int panelInk() {
-        return dark() ? 0xffffff : 0x171717;
+        return light() ? 0x171717 : 0xffffff;
     }
 
     public static int panelText() {
@@ -81,7 +81,7 @@ public final class GlassUi {
     }
 
     public static int muted(int lightColor) {
-        return dark() ? 0xffdfdfdf : lightColor;
+        return light() ? lightColor : 0xffdfdfdf;
     }
 
     public static void centered(GuiGraphicsExtractor gui, Font font, Component label, int cx, int y, int color) {

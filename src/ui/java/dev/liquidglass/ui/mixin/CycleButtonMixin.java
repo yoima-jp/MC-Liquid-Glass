@@ -112,6 +112,7 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
 
     @Unique
     private ControlKind liquidglass$kind() {
+        if (!dev.liquidglass.ui.GlassUiConfig.buttonsEnabled()) return ControlKind.VANILLA;
         if (liquidglass$isCompactFilterSwitch()) return ControlKind.SWITCH;
         if (displayState == CycleButton.DisplayState.HIDE) return ControlKind.VANILLA;
         if (spriteSupplier.apply((CycleButton<T>) (Object) this, getValue()) != null) return ControlKind.VANILLA;

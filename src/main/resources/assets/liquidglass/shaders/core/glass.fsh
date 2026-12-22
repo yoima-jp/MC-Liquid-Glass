@@ -19,6 +19,7 @@ layout(location = 0) out vec4 fragColor;
 layout(location = 8) flat in vec4 style;
 layout(location = 9) flat in int strongRefraction;
 #define DARK (style.x > 1.5)
+#define CLEAR (style.x < 0.5)
 #define SURFACE ((DARK ? vec3(23,24,28) : vec3(222,223,226))/255.0)
 #define TRACK ((DARK ? vec3(52,53,59) : vec3(198,197,201))/255.0)
 
@@ -128,10 +129,11 @@ vec3 cardGlass(vec2 q,vec2 extent,float radius,float px,bool card) {
         sum+=weight*reducedScene(delta*px+panelOffset(t,extent,radius,td,px));
         total+=weight;
     }
-    vec3 tinted=mix(sharp,total>0.0?sum/total:sharp,card?1.0:0.89);
-    tinted=max(vec3(0),mix(vec3(dot(tinted,vec3(0.2126,0.7152,0.0722))),tinted,1.5));
-    if (DARK) return mix(tinted,card?vec3(40.0/255.0):vec3(0),card?0.62:0.60);
-    return mix(tinted,vec3(1),card?0.85:0.60);
+    vec3 tinted = mix(sharp, total > 0.0 ? sum / total : sharp, CLEAR ? (card ? 0.35 : 0.28) : (card ? 1.0 : 0.89));
+    tinted = max(vec3(0), mix(vec3(dot(tinted, vec3(0.2126, 0.7152, 0.0722))), tinted, CLEAR ? 1.2 : 1.5));
+    if (CLEAR) return mix(tinted, vec3(1.0), style.y);
+    if (DARK) return mix(tinted, card ? vec3(40.0/255.0) : vec3(0), card ? 0.62 : 0.60);
+    return mix(tinted, vec3(1), card ? 0.85 : 0.60);
 }
 
 // Outside the screenshot the WebGL canvas shows the theme surface. Account for
@@ -156,10 +158,11 @@ float stroke(vec2 p, vec2 a, vec2 b, float progress) {
 
 vec4 control(vec2 p, bool check, float value, float aa) {
     vec3 blue = vec3(50,145,255)/255.0;
+    vec3 green = (DARK ? vec3(48,209,88) : vec3(52,199,89))/255.0;
     float d = check ? box(p,vec2(50),30.0) : box(p,vec2(68.5,30),30.0);
     float a = clamp(0.5-d/aa,0.0,1.0);
     float t = clamp(value,0.0,1.0);
-    if (!check) return vec4(mix(TRACK,blue,t)*a,a);
+    if (!check) return vec4(mix(TRACK,green,t)*a,a);
     vec2 a0 = vec2(-27,2), b = vec2(-8,20), c = vec2(29,-20);
     float n = length(b-a0), m = length(c-b);
     float len = (n+m)*t;
@@ -602,16 +605,17 @@ void main() {
     }
 
     if (field) {
-        // Input and Search share one material. Bend the captured page before applying the tint.
-        vec2 uv=bend/devicePx;
-        float sigma=1.75*px;
-        glass=vec3(0);
-        for(int i=0;i<16;i++){
-            float f=(float(i)+0.5)/16.0;
-            float a=float(i)*2.39996323;
-            glass+=reducedScene(uv+sigma*sqrt(-2.0*log(1.0-f))*vec2(cos(a),sin(a)))/16.0;
+        // Keep clear inputs transparent while retaining the existing frosted field in themed modes.
+        vec3 blurred = vec3(0);
+        vec2 uv = bend / devicePx;
+        float sigma = 1.75 * px;
+        for (int i = 0; i < 16; i++) {
+            float f = (float(i) + 0.5) / 16.0;
+            float a = float(i) * 2.39996323;
+            blurred += reducedScene(uv + sigma * sqrt(-2.0 * log(1.0 - f)) * vec2(cos(a), sin(a))) / 16.0;
         }
-        glass=max(vec3(0),mix(vec3(dot(glass,vec3(0.2126,0.7152,0.0722))),glass,2.0));
+        blurred = max(vec3(0), mix(vec3(dot(blurred, vec3(0.2126, 0.7152, 0.0722))), blurred, 2.0));
+        glass = CLEAR ? mix(glass, blurred, 0.25) : blurred;
     }
     if (badge) {
         vec2 at=(bend+local/(1.0+0.1*h)-local)/devicePx;
@@ -625,7 +629,7 @@ void main() {
     }
     float top = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * 0.18 * clear + 0.02;
     glass *= pow(1.0 - vec3(1.0, 1.0, 0.72) * top, vec3(1.0 / 2.2));
-    if (field) glass=mix(glass,vec3(DARK?0.0:1.0),0.74);
+    if (field) glass = mix(glass, vec3(DARK ? 0.0 : 1.0), CLEAR ? style.y : 0.74);
     else if (!isSlider && !controlLens && !lens && !badge) glass = mix(glass, vec3(DARK?0.0:1.0), style.y);
     else if (tabBarLens) glass = mix(glass, vec3(1.0), (DARK ? 0.08 : 0.05) * clear);
     else if (DARK && tab) glass=mix(vec3(64.0/255.0),glass,clear);

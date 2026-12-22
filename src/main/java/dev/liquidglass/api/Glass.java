@@ -151,9 +151,9 @@ public final class Glass {
     }
 
     public static int ink() { return light()?0xff171717:-1; }
-    static int panelInk() { return dark()?0xffffff:0x171717; }
+    static int panelInk() { return light() ? 0x171717 : 0xffffff; }
     static int panelText() { return 0xff000000|panelInk(); }
-    static int muted(int lightColor) { return dark()?0xffdfdfdf:lightColor; }
+    static int muted(int lightColor) { return light() ? lightColor : 0xffdfdfdf; }
 
     static void centered(GuiGraphicsExtractor gui,net.minecraft.client.gui.Font font,
                          net.minecraft.network.chat.Component label,int cx,int y,int color) {

@@ -28,7 +28,23 @@
     "ToastBackgroundMixin",
     "ScrollAreaMixin",
     "SelectionListMixin",
-    "ConfirmScreenMixin"
+    "ConfirmScreenMixin",
+    "compat.sodium.SodiumFlatButtonMixin",
+    "compat.sodium.SodiumCenteredFlatWidgetMixin",
+    "compat.sodium.SodiumControlElementMixin",
+    "compat.sodium.SodiumTickBoxMixin",
+    "compat.sodium.SodiumSearchWidgetMixin",
+    "compat.rso.RsoFlatButtonMixin",
+    "compat.rso.RsoTabButtonMixin",
+    "compat.rso.RsoTextFieldMixin",
+    "compat.rso.RsoOptionRowMixin",
+    "compat.rso.RsoBooleanRowMixin",
+    "compat.iris.IrisGuiUtilMixin",
+    "compat.yacl.YaclAbstractWidgetMixin",
+    "compat.yacl.YaclTickBoxMixin"
   ],
-  "injectors": { "defaultRequire": 1 }
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "dev.liquidglass.ui.mixin.LiquidGlassUiMixinPlugin"
 }

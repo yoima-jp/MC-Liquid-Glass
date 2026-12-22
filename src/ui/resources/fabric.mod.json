@@ -6,5 +6,10 @@
   "license": "MIT",
   "environment": "client",
   "mixins": ["liquidglass-ui.mixins.json"],
+  "entrypoints": {
+    "client": ["dev.liquidglass.ui.LiquidGlassUiMod"],
+    "modmenu": ["dev.liquidglass.ui.ModMenuIntegration"]
+  },
+  "suggests": { "modmenu": "*" },
   "depends": { "liquidglass": ">=2.0.0", "minecraft": "26.4" }
 }

@@ -24,7 +24,7 @@ abstract class ToastBackgroundMixin {
         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
     private void liquidglass$toastPane(GuiGraphicsExtractor gui, GuiPipeline pipeline, Identifier sprite,
                                        int x, int y, int width, int height) {
-        if (!sprite.getPath().startsWith("toast/")) {
+        if (!GlassUiConfig.toastsEnabled() || !sprite.getPath().startsWith("toast/")) {
             gui.blitSprite(pipeline, sprite, x, y, width, height);
             return;
         }

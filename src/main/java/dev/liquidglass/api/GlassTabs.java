@@ -132,22 +132,27 @@ public class GlassTabs extends GlassButton {
             lit = true;
         }
         double shine = light.follow(lit?1:0,2*Math.PI/(lit?0.24:0.42),lit?0.8:1);
-        boolean dark=Glass.dark();
-        int selection=dark?0x404040:0xffffff;
-        Glass.pill(gui,getX(),getY(),width,height,dark?0x14ffffff:0x0d000000);
+        boolean dark = Glass.dark();
+        boolean clearMode = Glass.style().mode() == GlassStyle.Mode.CLEAR;
+        boolean lightBg = Glass.light();
+        int selectionArgb = dark ? 0xff404040 : clearMode ? (lightBg ? 0x24000000 : 0x38ffffff) : 0xffffffff;
+        Glass.pill(gui,getX(),getY(),width,height,dark ? 0x14ffffff : (clearMode && !lightBg ? 0x1affffff : 0x0d000000));
         if (apart) {
             double elapsed = (now-appeared)*1e-6;
             if (leaving) elapsed = Math.min(140,(leaveAt-appeared)*1e-6)-(now-leaveAt)*1e-6;
-            int opacity = (int)Math.round(255*(1-GlassLens.easeOut(elapsed/140)));
-            Glass.pill(gui,getX()+(int)(target-w/2)+1,getY()+2,(int)w-2,16,(opacity<<24)|selection);
+            int baseAlpha = selectionArgb >>> 24;
+            int opacity = (int) Math.round(baseAlpha * (1 - GlassLens.easeOut(elapsed / 140)));
+            Glass.pill(gui,getX()+(int)(target-w/2)+1,getY()+2,(int)w-2,16,(opacity << 24) | (selectionArgb & 0xffffff));
         }
         boolean flat = p==0 && s==1 && Math.abs(center-target)<0.1;
-        if (flat) Glass.pill(gui,getX()+(int)Math.round(center-lw/2),getY()+2,(int)Math.round(lw),16,0xff000000|selection);
+        if (flat) Glass.pill(gui,getX()+(int)Math.round(center-lw/2),getY()+2,(int)Math.round(lw),16,selectionArgb);
         var font = font();
         for (int i=0;i<items.size();i++) {
             float x = getX()+1+(float)((i+0.5)*w);
             var item = Component.literal(items.get(i)).withStyle(net.minecraft.ChatFormatting.BOLD);
-            int color = dark ? (i==selected && !apart || isHovered() && nearest(gui.mouseX()-getX())==i ? -1:0xffa3a3a3) :
+            boolean highlighted = i == selected && !apart || isHovered() && nearest(gui.mouseX()-getX()) == i;
+            int color = dark ? (highlighted ? -1 : 0xffa3a3a3) : clearMode ?
+                (lightBg ? (highlighted ? 0xff171717 : 0xff5a5a5a) : (highlighted ? -1 : 0xffcccccc)) :
                 flat && i==selected ? 0xff171717 : Glass.light() ?
                 (i!=selected && isHovered() && nearest(gui.mouseX()-getX())==i ? 0xff171717 : 0xff737373) :
                 (i==selected && apart ? 0xff737373 : -1);
