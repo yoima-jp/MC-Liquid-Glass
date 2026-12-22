@@ -18,7 +18,7 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 
 `liquid-glass-ui` と **Mod Menu** を一緒に導入すると、Mod Menu の設定ボタンから Liquid Glass の設定画面を開けます。設定は `config/liquid-glass-ui.json` に自動保存され、起動時に復元されます。
 
-- **外観**: テーマ（Clear / Light / Dark）、濃さ（Tint）、屈折（Refraction）、影（Shadow）、強い屈折、フォント（標準 / Uniform / Alt、または JSON で任意の `namespace:font` 指定）
+- **外観**: テーマ（Clear / Light / Dark）、濃さ（Tint）、屈折（Refraction）、影（Shadow）、強い屈折、フォント（標準 / M PLUS 1p / Uniform / Alt、または JSON で任意の `namespace:font` 指定）
 - **UI / Mod**: ボタン・操作、入力欄・検索、ツールチップ、トースト、Mod 互換の個別 ON/OFF
 
 定番の 26.4 対応 Mod についても、導入されている場合のみ自動で互換処理が有効になります（未導入でもそのまま動作します）。
