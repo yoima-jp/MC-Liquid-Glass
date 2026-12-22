@@ -2,6 +2,8 @@
   "liquidglass_ui.title": "Liquid Glass",
   "liquidglass_ui.appearance": "外観",
   "liquidglass_ui.ui_mods": "UI / Mod",
+  "liquidglass_ui.theme": "テーマ",
+  "liquidglass_ui.font": "フォント",
   "liquidglass_ui.font_default": "標準",
   "liquidglass_ui.font_uniform": "Uniform",
   "liquidglass_ui.font_alt": "Alt",

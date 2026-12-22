@@ -634,6 +634,7 @@ void main() {
     else if (!isSlider && !controlLens && !lens && !badge) glass = mix(glass, vec3(DARK?0.0:1.0), style.y);
     else if (tabBarLens) glass = mix(glass, vec3(1.0), (DARK ? 0.08 : 0.05) * clear);
     else if (DARK && tab) glass=mix(vec3(64.0/255.0),glass,clear);
+    else if (CLEAR && tab) glass=mix(mix(glass,vec3(1.0),style.y),glass,clear);
     else glass = mix(mix(vec3(1), vec3(233,235,239) / 255.0, pow(1.0 - h, 1.6)), glass, clear);
 
     float up = max(-dir.y, 0.0), down = max(dir.y, 0.0);

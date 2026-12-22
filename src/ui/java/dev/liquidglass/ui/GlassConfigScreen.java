@@ -7,63 +7,386 @@ import dev.liquidglass.api.GlassStyle;
 import dev.liquidglass.api.GlassTabs;
 import dev.liquidglass.api.GlassToggle;
 import dev.liquidglass.api.RangeSlider;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
+/**
+ * Apple-style three-zone Liquid Glass settings screen:
+ * floating top segmented tabs, central grouped glass sheet (scrollable on compact GUI scales),
+ * and floating bottom Reset / Done buttons outside the sheet.
+ */
 public final class GlassConfigScreen extends Screen {
     private static final class ConfigSlider extends RangeSlider {
         ConfigSlider(int x, int y, int width, Component message, double value, java.util.function.DoubleConsumer change) {
             super(x, y, width, message, value, change);
         }
-        void setNormalized(double v) { update(v, false); }
-    }
-    private final Screen parent;
-    private boolean optionsTab;
-    private ConfigSlider tintSlider;
-    public GlassConfigScreen(Screen parent) { super(Component.translatable("liquidglass_ui.title")); this.parent = parent; }
-    @Override protected void init() { rebuildConfigWidgets(); }
-    private void rebuildConfigWidgets() {
-        clearWidgets();
-        GlassUiConfig c = GlassUiConfig.get();
-        int w = Math.min(340, width - 32), h = Math.min(254, height - 32);
-        int x = (width - w) / 2, y = (height - h) / 2, left = x + 24, row = y + 52, inner = w - 48;
-        addRenderableWidget(new GlassTabs(x + 24, y + 14, inner, List.of(Component.translatable("liquidglass_ui.appearance").getString(), Component.translatable("liquidglass_ui.ui_mods").getString()), optionsTab ? 1 : 0, i -> { optionsTab = i == 1; rebuildConfigWidgets(); }));
-        if (!optionsTab) {
-            List<String> modes = List.of("Clear", "Light", "Dark");
-            GlassStyle.Mode[] values = GlassStyle.Mode.values();
-            addRenderableWidget(new GlassTabs(left, row, inner, modes, c.mode.ordinal(), i -> { c.setModeWithRecommendedTint(values[i]); c.apply(); tintSlider.setNormalized(c.tint / .60); })); row += 30;
-            tintSlider = new ConfigSlider(left, row, inner, Component.translatable("liquidglass_ui.tint"), c.tint / .60, v -> { c.tint = (float) (v * .60); c.apply(); }); addRenderableWidget(tintSlider); row += 28;
-            addRenderableWidget(new RangeSlider(left, row, inner, Component.translatable("liquidglass_ui.refraction"), c.refraction / 2, v -> { c.refraction = (float) (v * 2); c.apply(); })); row += 28;
-            addRenderableWidget(new RangeSlider(left, row, inner, Component.translatable("liquidglass_ui.shadow"), c.shadow / 2, v -> { c.shadow = (float) (v * 2); c.apply(); })); row += 28;
-            addRenderableWidget(toggle(left, row, inner, "liquidglass_ui.strong_refraction", c.strongRefraction, v -> { c.strongRefraction = v; c.apply(); })); row += 26;
-            List<String> fonts = List.of(Component.translatable("liquidglass_ui.font_default").getString(), Component.translatable("liquidglass_ui.font_uniform").getString(), Component.translatable("liquidglass_ui.font_alt").getString());
-            addRenderableWidget(GlassPopup.trigger(left, row, inner, Component.translatable(fontKey(c.fontId)), GlassPopup.Kind.SELECT, fonts, i -> { c.fontId = i == 1 ? "minecraft:uniform" : i == 2 ? "minecraft:alt" : ""; c.apply(); }));
-        } else {
-            addRenderableWidget(toggle(left, row, inner, "liquidglass_ui.buttons", c.replaceButtons, v -> c.replaceButtons = v)); row += 32;
-            addRenderableWidget(toggle(left, row, inner, "liquidglass_ui.inputs", c.replaceInputs, v -> c.replaceInputs = v)); row += 32;
-            addRenderableWidget(toggle(left, row, inner, "liquidglass_ui.tooltips", c.replaceTooltips, v -> c.replaceTooltips = v)); row += 32;
-            addRenderableWidget(toggle(left, row, inner, "liquidglass_ui.toasts", c.replaceToasts, v -> c.replaceToasts = v)); row += 32;
-            addRenderableWidget(toggle(left, row, inner, "liquidglass_ui.mod_compat", c.modCompat, v -> c.modCompat = v));
+
+        void setNormalized(double v) {
+            update(v, false);
         }
-        int by = y + h - 32;
-        addRenderableWidget(new GlassButton(left, by, (inner - 8) / 2, 20, Component.translatable("liquidglass_ui.reset"), () -> { c.resetDefaults(); rebuildConfigWidgets(); }));
-        addRenderableWidget(new GlassButton(left + (inner + 8) / 2, by, (inner - 8) / 2, 20, Component.translatable("liquidglass_ui.done"), this::onClose));
     }
-    private static String fontKey(String id) { return id.isEmpty() ? "liquidglass_ui.font_default" : id.equals("minecraft:uniform") ? "liquidglass_ui.font_uniform" : id.equals("minecraft:alt") ? "liquidglass_ui.font_alt" : id; }
+
+    private record Row(AbstractWidget widget, int offsetY, int height, Component leftLabel, boolean menuRight) {}
+
+    private final Screen parent;
+    private final List<Row> rows = new ArrayList<>();
+    private final GlassUi.Spring scrollSpring = new GlassUi.Spring();
+    private boolean optionsTab;
+    private double scrollTarget;
+    private ConfigSlider tintSlider;
+    private GlassTabs sectionTabs;
+    private GlassButton resetButton, doneButton;
+    private GlassButton themeButton, fontButton;
+    private int sheetX, sheetY, sheetW, sheetH, viewportTop, viewportBottom, contentH, maxScroll;
+
+    public GlassConfigScreen(Screen parent) {
+        super(Component.translatable("liquidglass_ui.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        clearWidgets();
+        rows.clear();
+        computeLayout(0);
+        int tabW = Math.min(204, sheetW);
+        int tabX = (width - tabW) / 2;
+        sectionTabs = new GlassTabs(
+            tabX,
+            outerTabY(),
+            tabW,
+            List.of(
+                Component.translatable("liquidglass_ui.appearance").getString(),
+                Component.translatable("liquidglass_ui.ui_mods").getString()
+            ),
+            optionsTab ? 1 : 0,
+            i -> setTab(i == 1)
+        );
+        // Keep sectionTabs first in children() and persistent across tab switches so its lens spring animates.
+        addRenderableWidget(sectionTabs);
+
+        int footerY = outerFooterY();
+        int btnW = (sheetW - 8) / 2;
+        resetButton = new GlassButton(sheetX, footerY, btnW, 20, Component.translatable("liquidglass_ui.reset"), () -> {
+            GlassUiConfig.get().resetDefaults();
+            rebuildContent();
+        });
+        doneButton = new GlassButton(sheetX + btnW + 8, footerY, sheetW - btnW - 8, 20, Component.translatable("liquidglass_ui.done"), this::onClose);
+        addRenderableWidget(resetButton);
+        addRenderableWidget(doneButton);
+
+        rebuildContent();
+    }
+
+    private int outerTabY() {
+        int gap = height < 240 ? 6 : 10;
+        return sheetY - 20 - gap;
+    }
+
+    private int outerFooterY() {
+        int gap = height < 240 ? 6 : 10;
+        return sheetY + sheetH + gap;
+    }
+
+    private void computeLayout(int desiredContentH) {
+        int padX = width < 260 ? 12 : 24;
+        sheetW = Math.min(328, Math.max(196, width - padX * 2));
+        int gap = height < 240 ? 6 : 10;
+        int minMargin = height < 240 ? 6 : 12;
+        int chromeH = 20 + gap + gap + 20;
+        int maxSheetH = Math.max(60, height - minMargin * 2 - chromeH);
+        int targetSheetH = desiredContentH > 0 ? desiredContentH + 18 : 210;
+        sheetH = Math.min(targetSheetH, maxSheetH);
+        int totalH = chromeH + sheetH;
+        int topY = Math.max(minMargin, (height - totalH) / 2);
+        sheetX = (width - sheetW) / 2;
+        sheetY = topY + 20 + gap;
+        viewportTop = sheetY + 8;
+        viewportBottom = sheetY + sheetH - 8;
+    }
+
+    private void setTab(boolean value) {
+        if (optionsTab == value) return;
+        optionsTab = value;
+        scrollTarget = 0;
+        scrollSpring.place(0);
+        rebuildContent();
+    }
+
+    private void rebuildContent() {
+        for (Row r : rows) {
+            removeWidget(r.widget);
+        }
+        rows.clear();
+        themeButton = null;
+        fontButton = null;
+        tintSlider = null;
+
+        GlassUiConfig c = GlassUiConfig.get();
+        int pad = 14;
+        int x = sheetX + pad;
+        int inner = sheetW - pad * 2;
+        int menuW = Math.min(88, Math.max(72, inner / 3));
+        int y = 2;
+
+        if (!optionsTab) {
+            GlassStyle.Mode[] modes = GlassStyle.Mode.values();
+            themeButton = GlassPopup.trigger(
+                x + inner - menuW,
+                viewportTop + y,
+                menuW,
+                Component.literal(modeLabel(c.mode) + " ⌄"),
+                GlassPopup.Kind.MENU,
+                List.of("Clear", "Light", "Dark"),
+                i -> {
+                    c.setModeWithRecommendedTint(modes[i]);
+                    c.apply();
+                    if (tintSlider != null) tintSlider.setNormalized(c.tint / 0.60);
+                    if (themeButton != null) themeButton.setMessage(Component.literal(modeLabel(c.mode) + " ⌄"));
+                }
+            );
+            addRow(themeButton, y, 24, Component.translatable("liquidglass_ui.theme"), true);
+            y += 32;
+
+            List<String> fonts = List.of(
+                Component.translatable("liquidglass_ui.font_default").getString(),
+                Component.translatable("liquidglass_ui.font_uniform").getString(),
+                Component.translatable("liquidglass_ui.font_alt").getString()
+            );
+            fontButton = GlassPopup.trigger(
+                x + inner - menuW,
+                viewportTop + y,
+                menuW,
+                Component.literal(Component.translatable(fontKey(c.fontId)).getString() + " ⌄"),
+                GlassPopup.Kind.MENU,
+                fonts,
+                i -> {
+                    c.fontId = i == 1 ? "minecraft:uniform" : i == 2 ? "minecraft:alt" : "";
+                    c.apply();
+                    if (fontButton != null) {
+                        fontButton.setMessage(Component.literal(Component.translatable(fontKey(c.fontId)).getString() + " ⌄"));
+                    }
+                }
+            );
+            addRow(fontButton, y, 24, Component.translatable("liquidglass_ui.font"), true);
+            y += 34;
+
+            tintSlider = new ConfigSlider(x, viewportTop + y, inner, Component.translatable("liquidglass_ui.tint"), c.tint / 0.60, v -> {
+                c.tint = (float) (v * 0.60);
+                c.apply();
+            });
+            addRow(tintSlider, y, 20, null, false);
+            y += 32;
+
+            addRow(new RangeSlider(x, viewportTop + y, inner, Component.translatable("liquidglass_ui.refraction"), c.refraction / 2.0, v -> {
+                c.refraction = (float) (v * 2.0);
+                c.apply();
+            }), y, 20, null, false);
+            y += 32;
+
+            addRow(new RangeSlider(x, viewportTop + y, inner, Component.translatable("liquidglass_ui.shadow"), c.shadow / 2.0, v -> {
+                c.shadow = (float) (v * 2.0);
+                c.apply();
+            }), y, 20, null, false);
+            y += 30;
+
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.strong_refraction", c.strongRefraction, v -> {
+                c.strongRefraction = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 24;
+        } else {
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.buttons", c.replaceButtons, v -> {
+                c.replaceButtons = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 30;
+
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.inputs", c.replaceInputs, v -> {
+                c.replaceInputs = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 30;
+
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.tooltips", c.replaceTooltips, v -> {
+                c.replaceTooltips = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 30;
+
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.toasts", c.replaceToasts, v -> {
+                c.replaceToasts = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 30;
+
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.mod_compat", c.modCompat, v -> {
+                c.modCompat = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 24;
+        }
+
+        contentH = y;
+        computeLayout(contentH);
+        maxScroll = Math.max(0, contentH - (viewportBottom - viewportTop));
+        scrollTarget = Math.clamp(scrollTarget, 0, maxScroll);
+        updatePositions();
+    }
+
+    private void addRow(AbstractWidget widget, int offsetY, int rowH, Component leftLabel, boolean menuRight) {
+        rows.add(new Row(widget, offsetY, rowH, leftLabel, menuRight));
+        addRenderableWidget(widget);
+    }
+
+    private static String modeLabel(GlassStyle.Mode mode) {
+        return switch (mode) {
+            case CLEAR -> "Clear";
+            case LIGHT -> "Light";
+            case DARK -> "Dark";
+        };
+    }
+
+    private static String fontKey(String id) {
+        if (id.isEmpty()) return "liquidglass_ui.font_default";
+        if (id.equals("minecraft:uniform")) return "liquidglass_ui.font_uniform";
+        if (id.equals("minecraft:alt")) return "liquidglass_ui.font_alt";
+        return id;
+    }
+
     private static GlassToggle toggle(int x, int y, int w, String key, boolean value, java.util.function.Consumer<Boolean> action) {
         return new GlassToggle(x, y, w, Component.translatable(key), GlassToggle.Style.SWITCH, value, action);
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor gui) {
-        int w = Math.min(340, width - 32), h = Math.min(254, height - 32);
+
+    private void updatePositions() {
+        computeLayout(contentH);
+        maxScroll = Math.max(0, contentH - (viewportBottom - viewportTop));
+        scrollTarget = Math.clamp(scrollTarget, 0, maxScroll);
+        double scroll = maxScroll > 0 ? scrollSpring.follow(scrollTarget, 20, 0.92) : 0;
+        if (maxScroll == 0) scrollSpring.place(0);
+
+        int tabW = Math.min(204, sheetW);
+        sectionTabs.setX((width - tabW) / 2);
+        sectionTabs.setY(outerTabY());
+        sectionTabs.setWidth(tabW);
+
+        int footerY = outerFooterY();
+        int btnW = (sheetW - 8) / 2;
+        resetButton.setX(sheetX);
+        resetButton.setY(footerY);
+        resetButton.setWidth(btnW);
+        doneButton.setX(sheetX + btnW + 8);
+        doneButton.setY(footerY);
+        doneButton.setWidth(sheetW - btnW - 8);
+
+        int pad = 14;
+        int x = sheetX + pad;
+        int inner = sheetW - pad * 2;
+        int menuW = Math.min(88, Math.max(72, inner / 3));
+        int scrollPx = (int) Math.round(scroll);
+        for (Row r : rows) {
+            if (r.menuRight) {
+                r.widget.setX(x + inner - menuW);
+                r.widget.setWidth(menuW);
+            } else {
+                r.widget.setX(x);
+                r.widget.setWidth(inner);
+            }
+            r.widget.setY(viewportTop + r.offsetY - scrollPx);
+        }
+    }
+
+    @Override
+    public Optional<GuiEventListener> getChildAt(double x, double y) {
+        // Outer floating controls always take priority over clipped sheet contents.
+        if (sectionTabs != null && sectionTabs.isMouseOver(x, y)) return Optional.of(sectionTabs);
+        if (resetButton != null && resetButton.isMouseOver(x, y)) return Optional.of(resetButton);
+        if (doneButton != null && doneButton.isMouseOver(x, y)) return Optional.of(doneButton);
+        if (x < sheetX || x >= sheetX + sheetW || y < viewportTop || y >= viewportBottom) {
+            return Optional.empty();
+        }
+        for (Row r : rows) {
+            if (r.widget.isMouseOver(x, y)) return Optional.of(r.widget);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        updatePositions();
+        if (maxScroll > 0 && x >= sheetX && x < sheetX + sheetW && y >= sheetY && y < sheetY + sheetH) {
+            scrollTarget = Math.clamp(scrollTarget - sy * 22, 0, maxScroll);
+            return true;
+        }
+        return super.mouseScrolled(x, y, sx, sy);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
+        updatePositions();
+        return super.mouseClicked(e, twice);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        updatePositions();
+
+        // Central Apple-style Liquid Glass settings sheet (transparent in CLEAR via withClearPanels).
+        Runnable drawSheet = () -> GlassUi.pane(gui, sheetX, sheetY, sheetW, sheetH, 0.94f, 16);
         if (Glass.style().mode() == GlassStyle.Mode.CLEAR) {
-            Glass.withStyle(Glass.style().withClearPanels(true), () -> GlassUi.pane(gui, (width-w)/2, (height-h)/2, w, h, .92f, 14));
+            Glass.withStyle(Glass.style().withClearPanels(true), drawSheet);
         } else {
-            GlassUi.pane(gui, (width-w)/2, (height-h)/2, w, h, .92f, 14);
+            drawSheet.run();
         }
         gui.nextStratum();
-        super.extractRenderState(gui);
+
+        var font = Glass.font();
+        int ink = Glass.ink();
+        int dividerColor = GlassUi.light() ? 0x16000000 : 0x1effffff;
+        int labelX = sheetX + 16;
+
+        gui.enableScissor(sheetX, viewportTop, sheetX + sheetW, viewportBottom);
+        for (int i = 0; i < rows.size(); i++) {
+            Row r = rows.get(i);
+            if (r.leftLabel != null) {
+                int ly = r.widget.getY() + (r.height - 8) / 2;
+                gui.text(font, r.leftLabel, labelX, ly, ink, false);
+            }
+            r.widget.extractRenderState(gui);
+            if (i + 1 < rows.size()) {
+                int nextY = rows.get(i + 1).widget.getY();
+                int lineY = (r.widget.getBottom() + nextY) / 2;
+                if (lineY >= viewportTop && lineY < viewportBottom) {
+                    gui.fill(sheetX + 14, lineY, sheetX + sheetW - 14, lineY + 1, dividerColor);
+                }
+            }
+        }
+        gui.disableScissor();
+
+        if (maxScroll > 0) {
+            int trackH = Math.max(12, viewportBottom - viewportTop);
+            int pillH = Math.max(14, (int) Math.round(trackH * (double) trackH / (trackH + maxScroll)));
+            double ratio = Math.clamp(scrollSpring.position() / Math.max(1, maxScroll), 0, 1);
+            int pillY = viewportTop + (int) Math.round((trackH - pillH) * ratio);
+            GlassUi.pill(gui, sheetX + sheetW - 6, pillY, 3, pillH, GlassUi.light() ? 0x48000000 : 0x66ffffff);
+        }
+
+        // Outer floating chrome (top segmented tabs + bottom Reset / Done).
+        sectionTabs.extractRenderState(gui);
+        resetButton.extractRenderState(gui);
+        doneButton.extractRenderState(gui);
     }
-    @Override public void onClose() { GlassUiConfig.save(); minecraft.gui.setScreen(parent); }
+
+    @Override
+    public void onClose() {
+        GlassUiConfig.save();
+        minecraft.gui.setScreen(parent);
+    }
 }

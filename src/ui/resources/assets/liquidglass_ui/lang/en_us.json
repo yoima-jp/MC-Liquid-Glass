@@ -2,6 +2,8 @@
   "liquidglass_ui.title": "Liquid Glass",
   "liquidglass_ui.appearance": "Appearance",
   "liquidglass_ui.ui_mods": "UI & Mods",
+  "liquidglass_ui.theme": "Theme",
+  "liquidglass_ui.font": "Font",
   "liquidglass_ui.font_default": "Default",
   "liquidglass_ui.font_uniform": "Uniform",
   "liquidglass_ui.font_alt": "Alt",

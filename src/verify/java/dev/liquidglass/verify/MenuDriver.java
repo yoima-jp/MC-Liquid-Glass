@@ -46,7 +46,7 @@ abstract class MenuDriver {
             gallery(mc);
             return;
         }
-        boolean mouse = frames >= 101 && frames < 145 || frames >= 178 && frames < 226 || frames >= 278 && frames < 480;
+        boolean mouse = frames >= 101 && frames < 145 || frames >= 178 && frames < 226 || frames >= 278 && frames < 480 || frames >= 606;
         mc.setLastInputType(mouse ? InputType.MOUSE : frames >= 226 ? InputType.KEYBOARD_TAB : InputType.NONE);
         ++frames;
         if (frames >= 433 && frames <= 438 || frames >= 445 && frames <= 459) Shots.frameTime += 16_666_667;
@@ -243,14 +243,48 @@ abstract class MenuDriver {
                 }
             }
             case 614 -> Shots.request = "configAppearance";
-            case 618 -> {
-                var tabs = mc.gui.screen().children().getFirst();
-                if (tabs instanceof dev.liquidglass.api.GlassTabs gt) {
-                    gt.select(1);
+            case 620 -> {
+                // Click the second tab ("UI / Mod") via mouse to verify live GlassTabs lens animation.
+                var screen = mc.gui.screen();
+                var tabs = screen.children().getFirst();
+                if (!(tabs instanceof dev.liquidglass.api.GlassTabs gt)) {
+                    throw new AssertionError("Expected GlassTabs first child, got " + tabs);
+                }
+                var click = move(mc, gt.getX() + gt.getWidth() * 3 / 4, gt.getY() + gt.getHeight() / 2);
+                boolean clicked = screen.mouseClicked(click, false);
+                boolean released = screen.mouseReleased(click);
+                if (!clicked || !released || gt.selected() != 1) {
+                    throw new AssertionError("Tab click failed: clicked=" + clicked + " released=" + released
+                        + " selected=" + gt.selected() + " tabBounds=" + gt.getX() + "," + gt.getY() + "," + gt.getWidth() + "," + gt.getHeight());
                 }
             }
-            case 624 -> Shots.request = "configModules";
-            case 628 -> {
+            case 624 -> Shots.request = "configTabAnim";
+            case 638 -> Shots.request = "configModules";
+            case 644 -> {
+                // Switch back to Appearance tab and open the Theme MENU popup.
+                var screen = mc.gui.screen();
+                var tabs = screen.children().getFirst();
+                if (tabs instanceof dev.liquidglass.api.GlassTabs gt) {
+                    gt.select(0);
+                }
+            }
+            case 652 -> {
+                var screen = mc.gui.screen();
+                // Index 3 is the Theme menu trigger button (after sectionTabs, reset, done).
+                var themeBtn = (net.minecraft.client.gui.components.AbstractWidget) screen.children().get(3);
+                var click = move(mc, themeBtn.getX() + themeBtn.getWidth() / 2, themeBtn.getY() + themeBtn.getHeight() / 2);
+                screen.mouseClicked(click, false);
+                screen.mouseReleased(click);
+            }
+            case 662 -> Shots.request = "configThemeMenu";
+            case 668 -> {
+                mc.gui.screen().onClose();
+            }
+            case 674 -> {
+                mc.gui.screen().resize(427, 240);
+            }
+            case 682 -> Shots.request = "configCompact";
+            case 688 -> {
                 mc.gui.screen().onClose();
                 mc.stop();
             }
