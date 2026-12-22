@@ -392,7 +392,7 @@ void main() {
     if (field) unit=min(halfSize.y,12.0)/60.0;
     if (badge) unit=halfSize.y/40.0;
     if (tab) unit = 0.2*max(0.02,motion.y);
-    if (tabBarLens) unit = min(halfSize.y, 18.0) / 60.0;
+    if (tabBarLens) unit = min(halfSize.y, 21.0) / 60.0;
     float optics = lens || badge ? 0.9 : toggle ? 51.0*1.55/120.0 : check ? 1.18 : 1.0;
     float devicePx = 1.0 / (unit * px);
     vec2 extent = halfSize / unit;
