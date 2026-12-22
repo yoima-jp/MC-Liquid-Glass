@@ -1,28 +1,25 @@
 package dev.liquidglass.ui.mixin.compat.yacl;
 
-import dev.isxander.yacl3.api.Controller;
 import dev.isxander.yacl3.api.utils.Dimension;
+import dev.isxander.yacl3.gui.YACLScreen;
+import dev.isxander.yacl3.gui.controllers.ControllerWidget;
 import dev.isxander.yacl3.gui.controllers.TickBoxController;
 import dev.liquidglass.GlassMotion;
 import dev.liquidglass.ui.GlassUiConfig;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = TickBoxController.TickBoxControllerElement.class, remap = false)
-abstract class YaclTickBoxMixin {
-    // Matches ControllerWidget's erased field descriptor Ldev/isxander/yacl3/api/Controller;.
-    @Shadow @Final protected Controller<Boolean> control;
-    @Shadow public abstract Dimension<Integer> getDimension();
-    @Shadow protected abstract int getXPadding();
-    @Shadow protected abstract boolean isAvailable();
-
+abstract class YaclTickBoxMixin extends ControllerWidget<TickBoxController> {
     @Unique private final GlassMotion liquidglass$switchMotion = new GlassMotion();
+
+    private YaclTickBoxMixin(TickBoxController control, YACLScreen screen, Dimension<Integer> dim) {
+        super(control, screen, dim);
+    }
 
     @Inject(method = "extractValueText", at = @At("HEAD"), cancellable = true, remap = false)
     protected void liquidglass$switch(GuiGraphicsExtractor gui, CallbackInfo ci) {

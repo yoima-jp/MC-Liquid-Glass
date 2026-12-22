@@ -15,8 +15,8 @@ abstract class SodiumFlatButtonMixin {
     @Shadow private boolean selected;
 
     @Redirect(method = "extractRenderState", at = @At(value = "INVOKE",
-        target = "Lnet/caffeinemc/mods/sodium/client/gui/widgets/FlatButtonWidget;drawRect(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIII)V"),
-        remap = false)
+        target = "Lnet/caffeinemc/mods/sodium/client/gui/widgets/FlatButtonWidget;drawRect(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIII)V",
+        ordinal = 0), remap = false)
     private void liquidglass$background(FlatButtonWidget self, GuiGraphicsExtractor gui,
                                         int x1, int y1, int x2, int y2, int color) {
         if (!GlassUiConfig.modCompatEnabled()) {
