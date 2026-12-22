@@ -5,6 +5,7 @@
   "liquidglass_ui.theme": "テーマ",
   "liquidglass_ui.font": "フォント",
   "liquidglass_ui.font_default": "標準",
+  "liquidglass_ui.font_apple": "Apple風",
   "liquidglass_ui.font_uniform": "Uniform",
   "liquidglass_ui.font_alt": "Alt",
   "liquidglass_ui.tint": "濃さ",
@@ -17,5 +18,10 @@
   "liquidglass_ui.toasts": "トースト",
   "liquidglass_ui.mod_compat": "Mod 互換",
   "liquidglass_ui.reset": "リセット",
-  "liquidglass_ui.done": "完了"
+  "liquidglass_ui.done": "完了",
+  "liquidglass_ui.save": "保存",
+  "liquidglass_ui.discard": "保存しない",
+  "liquidglass_ui.cancel": "キャンセル",
+  "liquidglass_ui.dialog.unsaved_title": "変更を保存しますか？",
+  "liquidglass_ui.dialog.reset_title": "設定をリセットしますか？"
 }

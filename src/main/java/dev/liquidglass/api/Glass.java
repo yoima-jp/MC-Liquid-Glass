@@ -143,11 +143,15 @@ public final class Glass {
 
     public static boolean dark() { return style().mode()==GlassStyle.Mode.DARK; }
 
+    public static boolean lightBackground() {
+        var screen = Minecraft.getInstance().gui.screen();
+        return screen instanceof LightBackground || screen instanceof GlassPopup p && p.lightBackground();
+    }
+
     static boolean light() {
         var mode=style().mode();
         if (mode!=GlassStyle.Mode.CLEAR) return mode==GlassStyle.Mode.LIGHT;
-        var screen = net.minecraft.client.Minecraft.getInstance().gui.screen();
-        return screen instanceof LightBackground || screen instanceof GlassPopup p && p.lightBackground();
+        return lightBackground();
     }
 
     static boolean lightPanel() {

@@ -136,7 +136,9 @@ public class GlassTabs extends GlassButton {
         boolean clearMode = Glass.style().mode() == GlassStyle.Mode.CLEAR;
         boolean lightBg = Glass.light();
         int selectionArgb = dark ? 0xff404040 : clearMode ? (lightBg ? 0x24000000 : 0x38ffffff) : 0xffffffff;
-        Glass.pill(gui,getX(),getY(),width,height,dark ? 0x14ffffff : (clearMode && !lightBg ? 0x1affffff : 0x0d000000));
+        int trackColor = dark ? 0x14ffffff : clearMode ? (lightBg ? 0x0d000000 : 0x1affffff)
+            : Glass.lightBackground() ? 0x0d000000 : 0xb8e8ebf0;
+        Glass.pill(gui,getX(),getY(),width,height,trackColor);
         if (apart) {
             double elapsed = (now-appeared)*1e-6;
             if (leaving) elapsed = Math.min(140,(leaveAt-appeared)*1e-6)-(now-leaveAt)*1e-6;
@@ -153,9 +155,7 @@ public class GlassTabs extends GlassButton {
             boolean highlighted = i == selected && !apart || isHovered() && nearest(gui.mouseX()-getX()) == i;
             int color = dark ? (highlighted ? -1 : 0xffa3a3a3) : clearMode ?
                 (lightBg ? (highlighted ? 0xff171717 : 0xff5a5a5a) : (highlighted ? -1 : 0xffcccccc)) :
-                flat && i==selected ? 0xff171717 : Glass.light() ?
-                (i!=selected && isHovered() && nearest(gui.mouseX()-getX())==i ? 0xff171717 : 0xff737373) :
-                (i==selected && apart ? 0xff737373 : -1);
+                (highlighted ? 0xff171717 : 0xff5a5a5a);
             var pose = gui.pose();
             pose.pushMatrix();
             pose.translate(x,getY()+10);

@@ -5,6 +5,7 @@
   "liquidglass_ui.theme": "Theme",
   "liquidglass_ui.font": "Font",
   "liquidglass_ui.font_default": "Default",
+  "liquidglass_ui.font_apple": "Apple Sans",
   "liquidglass_ui.font_uniform": "Uniform",
   "liquidglass_ui.font_alt": "Alt",
   "liquidglass_ui.tint": "Tint",
@@ -17,5 +18,10 @@
   "liquidglass_ui.toasts": "Toasts",
   "liquidglass_ui.mod_compat": "Mod Compat",
   "liquidglass_ui.reset": "Reset",
-  "liquidglass_ui.done": "Done"
+  "liquidglass_ui.done": "Done",
+  "liquidglass_ui.save": "Save",
+  "liquidglass_ui.discard": "Discard",
+  "liquidglass_ui.cancel": "Cancel",
+  "liquidglass_ui.dialog.unsaved_title": "Save changes?",
+  "liquidglass_ui.dialog.reset_title": "Reset settings?"
 }

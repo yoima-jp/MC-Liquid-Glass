@@ -130,7 +130,9 @@ public final class GlassTabsController {
         boolean dark = GlassUi.dark();
         boolean clearMode = Glass.style().mode() == dev.liquidglass.api.GlassStyle.Mode.CLEAR;
         boolean lightTheme = GlassUi.light();
-        GlassUi.pill(gui, trackX, trackY, trackW, trackH, dark ? 0x20ffffff : (clearMode && !lightTheme ? 0x20ffffff : 0x16000000));
+        GlassUi.pill(gui, trackX, trackY, trackW, trackH, dark ? 0x14ffffff : clearMode
+            ? (lightTheme ? 0x0d000000 : 0x1affffff)
+            : Glass.lightBackground() ? 0x0d000000 : 0xb8e8ebf0);
 
         boolean flat = p < 0.005 && Math.abs(center - target) < 0.1;
         if (flat) {
@@ -159,12 +161,8 @@ public final class GlassTabsController {
             } else if (clearMode) {
                 color = lightTheme ? (i == selected || hoveredIndex == i ? 0xff171717 : 0xff5a5a5a)
                     : (i == selected || hoveredIndex == i ? -1 : 0xffcccccc);
-            } else if (flat && i == selected) {
-                color = 0xff171717;
-            } else if (lightTheme) {
-                color = i != selected && hoveredIndex == i ? 0xff171717 : 0xff737373;
             } else {
-                color = -1;
+                color = i == selected || hoveredIndex == i ? 0xff171717 : 0xff5a5a5a;
             }
             var pose = gui.pose();
             pose.pushMatrix();

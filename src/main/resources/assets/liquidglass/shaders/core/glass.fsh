@@ -575,7 +575,7 @@ void main() {
         vec2 stepUV=vec2(1,-1)/vec2(textureSize(Sampler2,0))/devicePx;
         vec3 bed=vec3(texture(Sampler2,uv+(at+split)*stepUV).r,
                       texture(Sampler2,uv+at*stepUV).g,texture(Sampler2,uv+(at-split)*stepUV).b);
-        vec3 trackBed=style.x<0.5?bed*0.95:(DARK?mix(SURFACE,vec3(1),0.08):vec3(0.95));
+        vec3 trackBed=CLEAR?bed*0.95:(DARK?mix(SURFACE,vec3(1),0.08):vec3(0.95));
         glass=mix(trackBed,slider.y>0.5?vec3(0.09):vec3(1),ink);
     } else if (tabBarLens) {
         vec2 at = (local / (1.0 + 0.14 * pc * h) - local + bend) / devicePx;
@@ -713,7 +713,7 @@ void main() {
     glass = mix(glass, vec3(1), min(1.0, sharedLight.y + max(own,0.0) * 0.30 * flash.x * max(1.0 - length(fromLight) / span, 0.0)));
     glass += vec3(1.0,0.92,0.86) * smoothstep(0.72, 0.98, 1.0 - h) * down * 0.08 * clear;
     if (tab) {
-        glass = mix(glass,vec3(DARK?1.0:0.09),tabInk(vec2(0))*(1.0-pc));
+        glass = mix(glass, vec3(slider.y > 0.5 ? 0.09 : 1.0), tabInk(vec2(0)) * (1.0 - pc));
     } else if (confirm) {
         if (motion.y>0.5) {
             // Draw the original 24-unit chevron/check stroke in the moving lens.

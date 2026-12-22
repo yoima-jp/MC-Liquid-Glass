@@ -46,6 +46,7 @@ abstract class MenuDriver {
             gallery(mc);
             return;
         }
+        if (frames >= 660 && mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup && popup.closing()) return;
         boolean mouse = frames >= 101 && frames < 145 || frames >= 178 && frames < 226 || frames >= 278 && frames < 480 || frames >= 606;
         mc.setLastInputType(mouse ? InputType.MOUSE : frames >= 226 ? InputType.KEYBOARD_TAB : InputType.NONE);
         ++frames;
@@ -278,13 +279,82 @@ abstract class MenuDriver {
             }
             case 662 -> Shots.request = "configThemeMenu";
             case 668 -> {
+                // Pick "Light" (index 1) in the open Theme MENU popup.
+                if (mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup) {
+                    var lightRow = (net.minecraft.client.gui.components.AbstractWidget) popup.children().get(1);
+                    var click = move(mc, lightRow.getX() + lightRow.getWidth() / 2, lightRow.getY() + lightRow.getHeight() / 2);
+                    popup.mouseClicked(click, false);
+                    popup.mouseReleased(click);
+                }
+            }
+            case 680 -> {
+                // Open Font MENU popup (index 4) and switch to Apple Sans font (index 1).
+                var screen = mc.gui.screen();
+                var fontBtn = (net.minecraft.client.gui.components.AbstractWidget) screen.children().get(4);
+                var click = move(mc, fontBtn.getX() + fontBtn.getWidth() / 2, fontBtn.getY() + fontBtn.getHeight() / 2);
+                screen.mouseClicked(click, false);
+                screen.mouseReleased(click);
+            }
+            case 692 -> {
+                if (mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup) {
+                    var appleRow = (net.minecraft.client.gui.components.AbstractWidget) popup.children().get(1);
+                    var click = move(mc, appleRow.getX() + appleRow.getWidth() / 2, appleRow.getY() + appleRow.getHeight() / 2);
+                    popup.mouseClicked(click, false);
+                    popup.mouseReleased(click);
+                }
+            }
+            case 706 -> Shots.request = "configLightApple";
+            case 714 -> {
+                // Attempt to close with unsaved changes -> must open GlassPopup.Kind.DIALOG!
                 mc.gui.screen().onClose();
             }
-            case 674 -> {
-                mc.gui.screen().resize(427, 240);
+            case 724 -> {
+                if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup)) {
+                    throw new AssertionError("Unsaved changes dialog did not open on Esc/onClose");
+                }
+                Shots.request = "configUnsavedDialog";
             }
-            case 682 -> Shots.request = "configCompact";
-            case 688 -> {
+            case 732 -> {
+                // Click "Discard" (index 0) -> restores Clear/default and returns to parent!
+                if (mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup) {
+                    var discardBtn = (net.minecraft.client.gui.components.AbstractWidget) popup.children().getFirst();
+                    var click = move(mc, discardBtn.getX() + discardBtn.getWidth() / 2, discardBtn.getY() + discardBtn.getHeight() / 2);
+                    popup.mouseClicked(click, false);
+                    popup.mouseReleased(click);
+                }
+            }
+            case 746 -> {
+                if (dev.liquidglass.api.Glass.defaultStyle().mode() != dev.liquidglass.api.GlassStyle.Mode.CLEAR) {
+                    throw new AssertionError("Discard did not restore CLEAR mode, got " + dev.liquidglass.api.Glass.defaultStyle().mode());
+                }
+                // Reopen config screen and test Reset confirmation dialog.
+                try {
+                    Class<?> cls = Class.forName("dev.liquidglass.ui.GlassConfigScreen");
+                    var screenCls = net.minecraft.client.gui.screens.Screen.class;
+                    var config = screenCls.cast(cls.getConstructor(screenCls).newInstance(mc.gui.screen()));
+                    mc.gui.setScreen(config);
+                } catch (Exception e) {
+                    throw new AssertionError("Failed to reopen GlassConfigScreen", e);
+                }
+            }
+            case 754 -> {
+                // Index 1 is Reset button (after sectionTabs).
+                var screen = mc.gui.screen();
+                var resetBtn = (net.minecraft.client.gui.components.AbstractWidget) screen.children().get(1);
+                var click = move(mc, resetBtn.getX() + resetBtn.getWidth() / 2, resetBtn.getY() + resetBtn.getHeight() / 2);
+                screen.mouseClicked(click, false);
+                screen.mouseReleased(click);
+            }
+            case 764 -> {
+                if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup)) {
+                    throw new AssertionError("Reset confirmation dialog did not open");
+                }
+                Shots.request = "configResetDialog";
+            }
+            case 772 -> {
+                mc.gui.screen().onClose();
+            }
+            case 784 -> {
                 mc.gui.screen().onClose();
                 mc.stop();
             }

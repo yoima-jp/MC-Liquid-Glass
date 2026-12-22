@@ -34,8 +34,29 @@ public final class GlassConfigScreen extends Screen {
     }
 
     private record Row(AbstractWidget widget, int offsetY, int height, Component leftLabel, boolean menuRight) {}
+    private record Snapshot(GlassStyle.Mode mode, float tint, float refraction, float shadow, boolean strongRefraction,
+                           String fontId, boolean replaceButtons, boolean replaceInputs, boolean replaceTooltips,
+                           boolean replaceToasts, boolean modCompat) {
+        static Snapshot capture(GlassUiConfig c) {
+            return new Snapshot(c.mode, c.tint, c.refraction, c.shadow, c.strongRefraction, c.fontId,
+                c.replaceButtons, c.replaceInputs, c.replaceTooltips, c.replaceToasts, c.modCompat);
+        }
+        boolean matches(GlassUiConfig c) {
+            return mode == c.mode && Math.abs(tint - c.tint) <= 0.0005f && Math.abs(refraction - c.refraction) <= 0.0005f
+                && Math.abs(shadow - c.shadow) <= 0.0005f && strongRefraction == c.strongRefraction
+                && fontId.equals(c.fontId) && replaceButtons == c.replaceButtons && replaceInputs == c.replaceInputs
+                && replaceTooltips == c.replaceTooltips && replaceToasts == c.replaceToasts && modCompat == c.modCompat;
+        }
+        void restore(GlassUiConfig c) {
+            c.mode = mode; c.tint = tint; c.refraction = refraction; c.shadow = shadow; c.strongRefraction = strongRefraction;
+            c.fontId = fontId; c.replaceButtons = replaceButtons; c.replaceInputs = replaceInputs;
+            c.replaceTooltips = replaceTooltips; c.replaceToasts = replaceToasts; c.modCompat = modCompat;
+            c.apply();
+        }
+    }
 
     private final Screen parent;
+    private Snapshot savedSnapshot;
     private final List<Row> rows = new ArrayList<>();
     private final GlassUi.Spring scrollSpring = new GlassUi.Spring();
     private boolean optionsTab;
@@ -49,6 +70,7 @@ public final class GlassConfigScreen extends Screen {
     public GlassConfigScreen(Screen parent) {
         super(Component.translatable("liquidglass_ui.title"));
         this.parent = parent;
+        this.savedSnapshot = Snapshot.capture(GlassUiConfig.get());
     }
 
     @Override
@@ -74,11 +96,8 @@ public final class GlassConfigScreen extends Screen {
 
         int footerY = outerFooterY();
         int btnW = (sheetW - 8) / 2;
-        resetButton = new GlassButton(sheetX, footerY, btnW, 20, Component.translatable("liquidglass_ui.reset"), () -> {
-            GlassUiConfig.get().resetDefaults();
-            rebuildContent();
-        });
-        doneButton = new GlassButton(sheetX + btnW + 8, footerY, sheetW - btnW - 8, 20, Component.translatable("liquidglass_ui.done"), this::onClose);
+        resetButton = new GlassButton(sheetX, footerY, btnW, 20, Component.translatable("liquidglass_ui.reset"), this::confirmReset);
+        doneButton = new GlassButton(sheetX + btnW + 8, footerY, sheetW - btnW - 8, 20, Component.translatable("liquidglass_ui.save"), this::saveAndClose);
         addRenderableWidget(resetButton);
         addRenderableWidget(doneButton);
 
@@ -157,6 +176,7 @@ public final class GlassConfigScreen extends Screen {
 
             List<String> fonts = List.of(
                 Component.translatable("liquidglass_ui.font_default").getString(),
+                Component.translatable("liquidglass_ui.font_apple").getString(),
                 Component.translatable("liquidglass_ui.font_uniform").getString(),
                 Component.translatable("liquidglass_ui.font_alt").getString()
             );
@@ -168,7 +188,7 @@ public final class GlassConfigScreen extends Screen {
                 GlassPopup.Kind.MENU,
                 fonts,
                 i -> {
-                    c.fontId = i == 1 ? "minecraft:uniform" : i == 2 ? "minecraft:alt" : "";
+                    c.fontId = i == 1 ? "liquidglass_ui:apple_sans" : i == 2 ? "minecraft:uniform" : i == 3 ? "minecraft:alt" : "";
                     c.apply();
                     if (fontButton != null) {
                         fontButton.setMessage(Component.literal(Component.translatable(fontKey(c.fontId)).getString() + " ⌄"));
@@ -256,6 +276,7 @@ public final class GlassConfigScreen extends Screen {
 
     private static String fontKey(String id) {
         if (id.isEmpty()) return "liquidglass_ui.font_default";
+        if (id.equals("liquidglass_ui:apple_sans")) return "liquidglass_ui.font_apple";
         if (id.equals("minecraft:uniform")) return "liquidglass_ui.font_uniform";
         if (id.equals("minecraft:alt")) return "liquidglass_ui.font_alt";
         return id;
@@ -339,7 +360,10 @@ public final class GlassConfigScreen extends Screen {
         updatePositions();
 
         // Central Apple-style Liquid Glass settings sheet (transparent in CLEAR via withClearPanels).
-        Runnable drawSheet = () -> GlassUi.pane(gui, sheetX, sheetY, sheetW, sheetH, 0.94f, 16);
+        Runnable drawSheet = () -> {
+            if (Glass.style().mode() == GlassStyle.Mode.CLEAR) GlassUi.pane(gui, sheetX, sheetY, sheetW, sheetH, 0.94f, 16);
+            else GlassUi.card(gui, sheetX, sheetY, sheetW, sheetH, 0.96f, 16);
+        };
         if (Glass.style().mode() == GlassStyle.Mode.CLEAR) {
             Glass.withStyle(Glass.style().withClearPanels(true), drawSheet);
         } else {
@@ -349,7 +373,7 @@ public final class GlassConfigScreen extends Screen {
 
         var font = Glass.font();
         int ink = Glass.ink();
-        int dividerColor = GlassUi.light() ? 0x16000000 : 0x1effffff;
+        int dividerColor = GlassUi.light() ? 0x1e000000 : 0x1effffff;
         int labelX = sheetX + 16;
 
         gui.enableScissor(sheetX, viewportTop, sheetX + sheetW, viewportBottom);
@@ -375,7 +399,7 @@ public final class GlassConfigScreen extends Screen {
             int pillH = Math.max(14, (int) Math.round(trackH * (double) trackH / (trackH + maxScroll)));
             double ratio = Math.clamp(scrollSpring.position() / Math.max(1, maxScroll), 0, 1);
             int pillY = viewportTop + (int) Math.round((trackH - pillH) * ratio);
-            GlassUi.pill(gui, sheetX + sheetW - 6, pillY, 3, pillH, GlassUi.light() ? 0x48000000 : 0x66ffffff);
+            GlassUi.pill(gui, sheetX + sheetW - 6, pillY, 3, pillH, GlassUi.light() ? 0x55000000 : 0x66ffffff);
         }
 
         // Outer floating chrome (top segmented tabs + bottom Reset / Done).
@@ -386,7 +410,45 @@ public final class GlassConfigScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (!hasUnsavedChanges()) {
+            minecraft.gui.setScreen(parent);
+            return;
+        }
+        Component title = Component.translatable("liquidglass_ui.dialog.unsaved_title");
+        GlassButton anchor = new GlassButton(0, 0, 20, 20, title, () -> {});
+        minecraft.gui.setScreen(GlassPopup.ofComponents(this, anchor, GlassPopup.Kind.DIALOG,
+            List.of(Component.translatable("liquidglass_ui.discard"), Component.translatable("liquidglass_ui.save")), i -> {
+                if (i == 0) restoreSnapshot();
+                else saveCurrent();
+                minecraft.gui.setScreen(parent);
+            }));
+    }
+
+    private boolean hasUnsavedChanges() { return !savedSnapshot.matches(GlassUiConfig.get()); }
+
+    private void restoreSnapshot() { savedSnapshot.restore(GlassUiConfig.get()); }
+
+    private void saveCurrent() {
         GlassUiConfig.save();
+        savedSnapshot = Snapshot.capture(GlassUiConfig.get());
+    }
+
+    private void saveAndClose() {
+        saveCurrent();
         minecraft.gui.setScreen(parent);
+    }
+
+    private void confirmReset() {
+        Component title = Component.translatable("liquidglass_ui.dialog.reset_title");
+        GlassButton anchor = new GlassButton(0, 0, 20, 20, title, () -> {});
+        minecraft.gui.setScreen(GlassPopup.ofComponents(this, anchor, GlassPopup.Kind.DIALOG,
+            List.of(Component.translatable("liquidglass_ui.cancel"), Component.translatable("liquidglass_ui.reset")), i -> {
+                if (i == 1) {
+                    GlassUiConfig.get().resetDefaults();
+                    GlassUiConfig.save();
+                    savedSnapshot = Snapshot.capture(GlassUiConfig.get());
+                    rebuildContent();
+                }
+            }));
     }
 }
