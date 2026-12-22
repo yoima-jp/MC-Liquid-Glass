@@ -321,8 +321,9 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         double barHeight = mix(diameter,compactSize,compact);
         double barWidth = mix(expandedWidth,compactSize,compact);
         double pad = Math.min(Math.max(2,Math.round(height*4f/62f)),barHeight/4);
+        // Scale the trailing action capsule together with the minimized tab circle so both match when compact.
         return new Layout(getX(),getY()+height/2.0,barWidth,barHeight,pad,
-            getX()+width-diameter/2,action?diameter:0);
+            getX()+width-barHeight/2,action?barHeight:0);
     }
 
     /** Returns {centerX, centerY, width, height} of the trailing action capsule for search popup morphing, or null. */
