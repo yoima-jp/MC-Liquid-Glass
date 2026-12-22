@@ -3,6 +3,8 @@ package dev.liquidglass.ui.mixin;
 import dev.liquidglass.ui.*;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.liquidglass.GlassMotion;
 import net.minecraft.client.gui.ActiveTextCollector;
@@ -41,6 +43,11 @@ abstract class SliderMixin {
     private double liquidglass$relativeDrag(double vanilla, @Local(argsOnly = true) MouseButtonEvent event) {
         var slider = (AbstractSliderButton)(Object)this;
         return (event.x() - slider.getX()) / slider.getWidth() + liquidglass$grabOffset;
+    }
+
+    @WrapMethod(method = "extractWidgetRenderState")
+    private void liquidglass$wrapFont(GuiGraphicsExtractor gui, Operation<Void> original) {
+        GlassUi.withVanillaGlassFont(() -> original.call(gui));
     }
 
     @ModifyExpressionValue(method = "extractWidgetRenderState", at = @At(value = "INVOKE",

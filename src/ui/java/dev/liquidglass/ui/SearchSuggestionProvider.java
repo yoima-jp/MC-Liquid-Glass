@@ -1,7 +1,7 @@
 package dev.liquidglass.ui;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.KeyMapping;
@@ -17,6 +17,7 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldSelectionList;
 import net.minecraft.client.resources.language.LanguageInfo;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -24,8 +25,8 @@ import net.minecraft.world.item.ItemStack;
  * provide inline completion and a Liquid Glass dropdown without replacing the live filtered screen.
  */
 public final class SearchSuggestionProvider {
-    public record Result(List<String> matches, String completion, String category) {
-        public static final Result EMPTY = new Result(List.of(), "", "");
+    public record Result(List<Component> matches, Component completion, String category) {
+        public static final Result EMPTY = new Result(List.of(), Component.empty(), "");
     }
 
     private SearchSuggestionProvider() {}
@@ -35,7 +36,7 @@ public final class SearchSuggestionProvider {
         String needle = term.trim().toLowerCase(Locale.ROOT);
         if (needle.isEmpty()) return Result.EMPTY;
 
-        List<String> pool;
+        List<Component> pool;
         String category;
         if (screen instanceof SelectWorldScreen) {
             pool = worldNames(screen);
@@ -57,11 +58,13 @@ public final class SearchSuggestionProvider {
         }
         if (pool.isEmpty()) return Result.EMPTY;
 
-        List<String> prefix = new ArrayList<>();
-        List<String> contains = new ArrayList<>();
-        for (String candidate : pool) {
-            if (candidate == null || candidate.isEmpty()) continue;
-            String lower = candidate.toLowerCase(Locale.ROOT);
+        List<Component> prefix = new ArrayList<>();
+        List<Component> contains = new ArrayList<>();
+        for (Component candidate : pool) {
+            if (candidate == null) continue;
+            String plain = candidate.getString();
+            if (plain.isEmpty()) continue;
+            String lower = plain.toLowerCase(Locale.ROOT);
             if (lower.startsWith(needle)) {
                 prefix.add(candidate);
                 if (prefix.size() >= limit) break;
@@ -69,40 +72,58 @@ public final class SearchSuggestionProvider {
                 contains.add(candidate);
             }
         }
-        List<String> matches = new ArrayList<>(Math.min(limit, prefix.size() + contains.size()));
+        List<Component> matches = new ArrayList<>(Math.min(limit, prefix.size() + contains.size()));
         matches.addAll(prefix);
-        for (String c : contains) {
+        for (Component c : contains) {
             if (matches.size() >= limit) break;
             matches.add(c);
         }
         if (matches.isEmpty()) return Result.EMPTY;
 
-        String best = matches.getFirst();
-        String completion = best.regionMatches(true, 0, term, 0, term.length())
-            ? best.substring(term.length())
-            : "";
+        Component best = matches.getFirst();
+        String bestPlain = best.getString();
+        Component completion = bestPlain.regionMatches(true, 0, term, 0, term.length())
+            ? suffixComponent(best, term.length())
+            : Component.empty();
         return new Result(matches, completion, category);
     }
 
-    private static List<String> worldNames(Screen screen) {
-        var names = new LinkedHashSet<String>();
+    /** Slices a suffix in logical order so explicit Component styles/fonts (including child parts) are preserved. */
+    private static Component suffixComponent(Component source, int skipChars) {
+        var out = Component.empty();
+        int[] remaining = { Math.max(0, skipChars) };
+        source.visitWithoutResult((style, text) -> {
+            if (remaining[0] >= text.length()) {
+                remaining[0] -= text.length();
+            } else {
+                String part = remaining[0] > 0 ? text.substring(remaining[0]) : text;
+                remaining[0] = 0;
+                if (!part.isEmpty()) out.append(Component.literal(part).withStyle(style));
+            }
+            return java.util.Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+
+    private static List<Component> worldNames(Screen screen) {
+        var names = new LinkedHashMap<String, Component>();
         for (GuiEventListener child : screen.children()) {
             if (child instanceof AbstractSelectionList<?> list) {
                 for (Object entry : list.children()) {
                     if (entry instanceof WorldSelectionList.WorldListEntry w) {
                         String name = w.getLevelName();
-                        if (name != null && !name.isEmpty()) names.add(name);
+                        if (name != null && !name.isEmpty()) names.putIfAbsent(name, Component.literal(name));
                     }
                 }
             }
         }
-        return List.copyOf(names);
+        return List.copyOf(names.values());
     }
 
-    private static List<String> recipeBookItemNames() {
+    private static List<Component> recipeBookItemNames() {
         var mc = Minecraft.getInstance();
         if (mc.player == null) return List.of();
-        var names = new LinkedHashSet<String>();
+        var names = new LinkedHashMap<String, Component>();
         try {
             var book = mc.player.getRecipeBook();
             var collections = book.getCollections();
@@ -112,8 +133,9 @@ public final class SearchSuggestionProvider {
                     for (var entry : collection.getRecipes()) {
                         ItemStack stack = entry.resultItems(ctx).stream().findFirst().orElse(ItemStack.EMPTY);
                         if (!stack.isEmpty()) {
-                            String name = stack.getHoverName().getString();
-                            if (!name.isEmpty()) names.add(name);
+                            Component hover = stack.getHoverName();
+                            String plain = hover.getString();
+                            if (!plain.isEmpty()) names.putIfAbsent(plain, hover);
                         }
                     }
                 }
@@ -121,36 +143,39 @@ public final class SearchSuggestionProvider {
         } catch (RuntimeException ignored) {
             // Fall back cleanly if context or recipes are unavailable.
         }
-        return List.copyOf(names);
+        return List.copyOf(names.values());
     }
 
-    private static List<String> packNames() {
+    private static List<Component> packNames() {
         var mc = Minecraft.getInstance();
-        var names = new LinkedHashSet<String>();
+        var names = new LinkedHashMap<String, Component>();
         for (var pack : mc.getResourcePackRepository().getAvailablePacks()) {
-            String title = pack.getTitle().getString();
-            if (!title.isEmpty()) names.add(title);
+            Component title = pack.getTitle();
+            String plain = title.getString();
+            if (!plain.isEmpty()) names.putIfAbsent(plain, title);
         }
-        return List.copyOf(names);
+        return List.copyOf(names.values());
     }
 
-    private static List<String> languageNames() {
+    private static List<Component> languageNames() {
         var mc = Minecraft.getInstance();
-        var names = new LinkedHashSet<String>();
+        var names = new LinkedHashMap<String, Component>();
         for (LanguageInfo info : mc.getLanguageManager().getLanguages().values()) {
-            String s = info.toComponent().getString();
-            if (!s.isEmpty()) names.add(s);
+            Component comp = info.toComponent();
+            String plain = comp.getString();
+            if (!plain.isEmpty()) names.putIfAbsent(plain, comp);
         }
-        return List.copyOf(names);
+        return List.copyOf(names.values());
     }
 
-    private static List<String> keyBindNames() {
+    private static List<Component> keyBindNames() {
         var mc = Minecraft.getInstance();
-        var names = new LinkedHashSet<String>();
+        var names = new LinkedHashMap<String, Component>();
         for (KeyMapping mapping : mc.options.keyMappings) {
-            String s = Component.translatable(mapping.getName()).getString();
-            if (!s.isEmpty()) names.add(s);
+            Component comp = Component.translatable(mapping.getName());
+            String plain = comp.getString();
+            if (!plain.isEmpty()) names.putIfAbsent(plain, comp);
         }
-        return List.copyOf(names);
+        return List.copyOf(names.values());
     }
 }

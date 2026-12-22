@@ -1,12 +1,19 @@
 package dev.liquidglass.api;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-public final class GlassCounter {
+public final class GlassCounter implements Glass.Fonted {
     // Match digits from the right so a carry does not replace a moving column.
     private final Drum[] drums = new Drum[10];
     private static final double STEP = Math.toRadians(50);
+    private Font customFont;
+
+    public Font font() { return customFont!=null ? customFont : Glass.font(); }
+    public GlassCounter withFont(Font font) { setFont(font); return this; }
+    /** Sets a custom font for this counter. Pass null to follow Glass.font(). */
+    public void setFont(Font font) { customFont = font; }
+    @Override public Font glassFont() { return customFont; }
 
     private static final class Drum {
         int target;
@@ -26,8 +33,7 @@ public final class GlassCounter {
             land=-1;
         }
 
-        void draw(GuiGraphicsExtractor gui,double now,int x,int y) {
-            var font=Minecraft.getInstance().font;
+        void draw(GuiGraphicsExtractor gui,Font font,double now,int x,int y) {
             double elapsed=now-start;
             if (moving && elapsed>=0) {
                 double t=travel==0?1:Math.min(1,elapsed/(Math.abs(travel)*130));
@@ -77,17 +83,21 @@ public final class GlassCounter {
     }
 
     public void draw(GuiGraphicsExtractor gui,int x,int y,int value) {
-        var font=Minecraft.getInstance().font;
+        var font=font();
         String digits=Long.toString(Math.abs((long)value));
-        int step=font.width("0"), left=x-(digits.length()+(value<0?1:0))*step/2;
-        if (value<0) { gui.text(font,"-",left,y,Glass.ink(),false); left+=step; }
+        // Measure the widest digit so variable-width fonts do not overlap during drum transitions.
+        int step=1;
+        for (int d=0;d<=9;d++) step=Math.max(step,font.width(Integer.toString(d)));
+        int signWidth=value<0?font.width("-"):0;
+        int left=x-(digits.length()*step+signWidth)/2;
+        if (value<0) { gui.text(font,"-",left,y,Glass.ink(),false); left+=signWidth; }
         double now=System.nanoTime()*1e-6;
         for(int i=0;i<digits.length();i++) {
             int slot=digits.length()-1-i, digit=digits.charAt(i)-'0';
             if (drums[slot]==null) drums[slot]=new Drum(drums[0]==null?digit:0);
             Drum drum=drums[slot];
             if (drum.target!=digit) drum.change(digit,now,i);
-            drum.draw(gui,now,left+i*step+step/2,y+4);
+            drum.draw(gui,font,now,left+i*step+step/2,y+4);
         }
         for(int i=digits.length();i<drums.length;i++) drums[i]=null;
     }

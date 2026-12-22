@@ -1,11 +1,13 @@
 package dev.liquidglass.ui;
 
+import dev.liquidglass.api.Glass;
+import dev.liquidglass.mixin.EditBoxAccess;
 import java.lang.ref.WeakReference;
 import java.util.List;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 /**
  * Renders the spring-animated Liquid Glass suggestion dropdown for the currently focused search
@@ -16,7 +18,7 @@ public final class SearchDropdownOverlay {
     private static final int PAD = 4;
 
     private static WeakReference<EditBox> activeBox;
-    private static List<String> activeMatches = List.of();
+    private static List<Component> activeMatches = List.of();
     private static String activeCategory = "";
     private static int activeHighlight;
     private static final GlassUi.Spring heightSpring = new GlassUi.Spring();
@@ -27,7 +29,7 @@ public final class SearchDropdownOverlay {
 
     private SearchDropdownOverlay() {}
 
-    public static void update(EditBox box, List<String> matches, String category, int highlight) {
+    public static void update(EditBox box, List<Component> matches, String category, int highlight) {
         EditBox prev = activeBox == null ? null : activeBox.get();
         if (prev != box) {
             heightSpring.place(0);
@@ -73,7 +75,9 @@ public final class SearchDropdownOverlay {
         GlassUi.pane(gui, dropX, dropY, dropW, dropH, 0.96f, 10);
         gui.enableScissor(dropX, dropY, dropX + dropW, dropY + dropH);
 
-        var font = Minecraft.getInstance().font;
+        // Follow the search EditBox's own font so caller-supplied fonts stay aligned with input text and completion.
+        var font = ((EditBoxAccess) box).liquidglass$font();
+        if (font == null) font = GlassUi.font();
         int mx = gui.mouseX(), my = gui.mouseY();
         boolean mouseMoved = mx != lastMouseX || my != lastMouseY;
         lastMouseX = mx;
@@ -90,15 +94,12 @@ public final class SearchDropdownOverlay {
                 GlassUi.pill(gui, dropX + 3, ry, dropW - 6, ROW_H,
                     GlassUi.dark() ? 0x26ffffff : 0x1c000000);
             }
-            String text = activeMatches.get(i);
             int catW = activeCategory.isEmpty() ? 0 : font.width(activeCategory) + 8;
             int maxTextW = Math.max(24, dropW - 26 - catW);
-            if (font.width(text) > maxTextW) {
-                text = font.plainSubstrByWidth(text, Math.max(8, maxTextW - font.width("…"))) + "…";
-            }
+            var display = Glass.ellipsize(font, activeMatches.get(i), maxTextW);
             gui.text(font, "◆", dropX + 8, ry + 5, GlassUi.panelText(), false);
-            gui.text(font, text, dropX + 20, ry + 5, GlassUi.panelText(), false);
-            if (!activeCategory.isEmpty() && dropW - 8 - font.width(activeCategory) > dropX + 24 + font.width(text) - dropX) {
+            gui.text(font, display, dropX + 20, ry + 5, GlassUi.panelText(), false);
+            if (!activeCategory.isEmpty() && dropW - 8 - font.width(activeCategory) > 24 + font.width(display)) {
                 gui.text(font, activeCategory, dropX + dropW - 8 - font.width(activeCategory), ry + 5,
                     GlassUi.muted(0xff787878), false);
             }
@@ -118,7 +119,7 @@ public final class SearchDropdownOverlay {
         int idx = (int) (relY / ROW_H);
         int count = Math.min(activeMatches.size(), 5);
         if (idx >= 0 && idx < count) {
-            String picked = activeMatches.get(idx);
+            String picked = activeMatches.get(idx).getString();
             if (box instanceof SearchBoxHook hook) {
                 hook.liquidglass$acceptSuggestion(picked);
             } else {

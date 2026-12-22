@@ -370,7 +370,9 @@ void main() {
     }
     bool tab = slider.x == -10.0;
     bool confirm = slider.x == -5.0;
-    bool lens = confirm || tab;
+    bool capsule = slider.x == -25.0;
+    bool tabBarLens = slider.x == -26.0;
+    bool lens = confirm || tab || tabBarLens;
     bool pane = slider.x == -6.0 || slider.x == -16.0;
     bool isSlider = slider.x >= 0.0;
     bool check = slider.x == -4.0;
@@ -390,6 +392,7 @@ void main() {
     if (field) unit=min(halfSize.y,12.0)/60.0;
     if (badge) unit=halfSize.y/40.0;
     if (tab) unit = 0.2*max(0.02,motion.y);
+    if (tabBarLens) unit = min(halfSize.y, 18.0) / 60.0;
     float optics = lens || badge ? 0.9 : toggle ? 51.0*1.55/120.0 : check ? 1.18 : 1.0;
     float devicePx = 1.0 / (unit * px);
     vec2 extent = halfSize / unit;
@@ -419,13 +422,14 @@ void main() {
         base = track(q / unit, extent.x, slider.x, devicePx);
     } else {
         float btnSx = textLens ? max(hit.x, 0.5) : (slider.x <= -2.0 ? 1.0 : -slider.x);
-        halfLens = (extent * (1.0 + min(0.08, 3.0 / halfSize.x) * p) + 9.6 * motion.yz) * vec2(btnSx, slider.y);
+        float pressGrow = capsule ? 0.022 : min(0.08, 3.0 / halfSize.x);
+        halfLens = (extent * (1.0 + pressGrow * p) + 9.6 * motion.yz) * vec2(btnSx, slider.y);
         halfLens /= grow;
         unit *= grow;
         devicePx /= grow;
         radius = min(halfLens.x, halfLens.y) - 0.25 * grow / unit;
         if (field) radius=min(radius,12.0/unit);
-        if (slider.x <= -2.0 && !action && !badge && !textLens) radius = min(radius, 9.0/unit);
+        if (slider.x <= -2.0 && !action && !badge && !textLens && !capsule) radius = min(radius, 9.0/unit);
     }
 
     vec2 local = (q / unit - center) / stretch;
@@ -569,6 +573,10 @@ void main() {
                       texture(Sampler2,uv+at*stepUV).g,texture(Sampler2,uv+(at-split)*stepUV).b);
         vec3 trackBed=style.x<0.5?bed*0.95:(DARK?mix(SURFACE,vec3(1),0.08):vec3(0.95));
         glass=mix(trackBed,slider.y>0.5?vec3(0.09):vec3(1),ink);
+    } else if (tabBarLens) {
+        vec2 at = (local / (1.0 + 0.14 * pc * h) - local + bend) / devicePx;
+        vec2 dispersion = split * 1.15 / devicePx;
+        glass = vec3(readScene(at + dispersion).r, readScene(at).g, readScene(at - dispersion).b);
     } else if (confirm) {
         vec2 at = (local/(1.0+0.12*pc*h)-local+bend)/devicePx;
         vec2 dispersion=split/devicePx;
@@ -619,6 +627,7 @@ void main() {
     glass *= pow(1.0 - vec3(1.0, 1.0, 0.72) * top, vec3(1.0 / 2.2));
     if (field) glass=mix(glass,vec3(DARK?0.0:1.0),0.74);
     else if (!isSlider && !controlLens && !lens && !badge) glass = mix(glass, vec3(DARK?0.0:1.0), style.y);
+    else if (tabBarLens) glass = mix(glass, vec3(1.0), (DARK ? 0.08 : 0.05) * clear);
     else if (DARK && tab) glass=mix(vec3(64.0/255.0),glass,clear);
     else glass = mix(mix(vec3(1), vec3(233,235,239) / 255.0, pow(1.0 - h, 1.6)), glass, clear);
 
@@ -641,6 +650,7 @@ void main() {
     float rim = mix(studio, facing * facing * 0.9 + away * away * 0.55, lean);
     float fresnel = pow(clamp(1.0 - normal.z, 0.0, 1.0), 6.0);
     float shine = line * rim * 0.55 * mix(0.04, 1.0, clear) + fresnel * mix(right, facing, lean) * 0.02;
+    if (capsule) shine += line * (0.12 + 0.16 * up);
     float back = mix(left, away, lean);
     if (isSlider || controlLens) {
         vec3 bounce = mix(vec3(1.2,0.95,0.78), vec3(0.82,0.9,1.08), smoothstep(-0.5,0.1,nx));
@@ -698,7 +708,7 @@ void main() {
     glass += vec3(1.0,0.92,0.86) * smoothstep(0.72, 0.98, 1.0 - h) * down * 0.08 * clear;
     if (tab) {
         glass = mix(glass,vec3(DARK?1.0:0.09),tabInk(vec2(0))*(1.0-pc));
-    } else if (lens) {
+    } else if (confirm) {
         if (motion.y>0.5) {
             // Draw the original 24-unit chevron/check stroke in the moving lens.
             vec2 mark = point*3.0+12.0;

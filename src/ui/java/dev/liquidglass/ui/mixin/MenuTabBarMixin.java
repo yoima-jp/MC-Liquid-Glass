@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.TabButton;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
 import net.minecraft.client.gui.components.tabs.TabNavigationBar;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -59,9 +60,9 @@ abstract class MenuTabBarMixin extends TabNavigationBar {
     private void liquidglass$renderTabBar(GuiGraphicsExtractor gui, CallbackInfo ci) {
         int[] b = liquidglass$bounds();
         if (b == null) return;
-        List<String> labels = new ArrayList<>(tabButtons.size());
+        List<Component> labels = new ArrayList<>(tabButtons.size());
         for (TabButton btn : tabButtons) {
-            labels.add(btn.getMessage().getString());
+            labels.add(btn.getMessage());
         }
         int selected = liquidglass$selectedIndex();
         boolean focused = isFocused() || tabButtons.stream().anyMatch(TabButton::isFocused);

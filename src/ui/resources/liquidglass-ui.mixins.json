@@ -4,8 +4,10 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ButtonMixin",
+    "RenderingTextCollectorMixin",
     "SliderMixin",
     "EditBoxMixin",
+    "CheckboxBuilderMixin",
     "CheckboxMixin",
     "CycleButtonMixin",
     "MenuTabBarMixin",

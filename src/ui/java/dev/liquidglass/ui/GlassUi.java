@@ -17,7 +17,46 @@ import net.minecraft.network.chat.Component;
  * Built solely on top of public API classes (Glass, GlassQuad, GuiAccess) so the API core stays untouched.
  */
 public final class GlassUi {
+    private static final ThreadLocal<Font> VANILLA_GLASS_FONT = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> CHECKBOX_EXPLICIT_MAX_WIDTH = new ThreadLocal<>();
+
     private GlassUi() {}
+
+    public static boolean checkboxExplicitMaxWidth() {
+        return Boolean.TRUE.equals(CHECKBOX_EXPLICIT_MAX_WIDTH.get());
+    }
+
+    public static <T> T withCheckboxExplicitMaxWidth(boolean explicit, java.util.function.Supplier<T> action) {
+        Boolean previous = CHECKBOX_EXPLICIT_MAX_WIDTH.get();
+        CHECKBOX_EXPLICIT_MAX_WIDTH.set(explicit);
+        try {
+            return action.get();
+        } finally {
+            if (previous != null) CHECKBOX_EXPLICIT_MAX_WIDTH.set(previous);
+            else CHECKBOX_EXPLICIT_MAX_WIDTH.remove();
+        }
+    }
+
+    public static Font vanillaGlassTextFont() {
+        return VANILLA_GLASS_FONT.get();
+    }
+
+    /** Enables Glass.font() inside RenderingTextCollector only for Liquid Glass replaced controls. */
+    public static void withVanillaGlassFont(Runnable draw) {
+        withVanillaGlassFont(font(), draw);
+    }
+
+    /** Routes RenderingTextCollector to the given font only while drawing a Liquid Glass replaced control. */
+    public static void withVanillaGlassFont(Font activeFont, Runnable draw) {
+        Font previous = VANILLA_GLASS_FONT.get();
+        VANILLA_GLASS_FONT.set(activeFont);
+        try {
+            draw.run();
+        } finally {
+            if (previous != null) VANILLA_GLASS_FONT.set(previous);
+            else VANILLA_GLASS_FONT.remove();
+        }
+    }
 
     public static boolean dark() {
         return Glass.dark();
@@ -53,8 +92,15 @@ public final class GlassUi {
         gui.text(font, label, cx - font.width(label) / 2, y, color, false);
     }
 
+    public static Font font() {
+        return Glass.font();
+    }
+
     public static void searchIcon(GuiGraphicsExtractor gui, int cx, int cy, int color) {
-        var font = Minecraft.getInstance().font;
+        searchIcon(gui, font(), cx, cy, color);
+    }
+
+    public static void searchIcon(GuiGraphicsExtractor gui, Font font, int cx, int cy, int color) {
         gui.text(font, "○", cx - 4, cy - 5, color, false);
         for (int i = 0; i < 3; i++) {
             gui.fill(cx + 1 + i, cy + 1 + i, cx + 2 + i, cy + 2 + i, color);

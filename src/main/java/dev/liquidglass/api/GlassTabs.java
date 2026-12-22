@@ -142,7 +142,7 @@ public class GlassTabs extends GlassButton {
         }
         boolean flat = p==0 && s==1 && Math.abs(center-target)<0.1;
         if (flat) Glass.pill(gui,getX()+(int)Math.round(center-lw/2),getY()+2,(int)Math.round(lw),16,0xff000000|selection);
-        var font = Minecraft.getInstance().font;
+        var font = font();
         for (int i=0;i<items.size();i++) {
             float x = getX()+1+(float)((i+0.5)*w);
             var item = Component.literal(items.get(i)).withStyle(net.minecraft.ChatFormatting.BOLD);

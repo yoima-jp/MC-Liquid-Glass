@@ -32,7 +32,7 @@ public final class GlassBadge extends GlassButton {
         offset=(offset+dt*0.4*speed)%1;
         // Paint the moving ink into the lens source before the foreground copy.
         Glass.pill(gui,getX(),getY(),width,height,0xd13291ff);
-        var font=Minecraft.getInstance().font;
+        var font=font();
         float scale=0.69f;
         float pitch=font.width(getMessage())*scale+6;
         gui.enableScissor(getX()+3,getY(),getRight()-3,getBottom());

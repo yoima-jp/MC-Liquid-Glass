@@ -1,12 +1,13 @@
 package dev.liquidglass.ui;
 
+import dev.liquidglass.api.Glass;
 import java.util.List;
 import java.util.function.IntConsumer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Reusable Liquid Glass segmented-tab controller mirroring GlassTabs physics and refraction lens.
@@ -77,7 +78,7 @@ public final class GlassTabsController {
     }
 
     public void draw(GuiGraphicsExtractor gui, int trackX, int trackY, int trackW, int trackH,
-              List<String> labels, int selected, boolean active, boolean focused) {
+              List<Component> labels, int selected, boolean active, boolean focused) {
         int count = labels.size();
         if (count == 0 || trackW <= 4 || trackH <= 4) return;
         if (held && !MouseState.isLeftDown()) {
@@ -141,16 +142,14 @@ public final class GlassTabsController {
             && gui.mouseY() >= trackY && gui.mouseY() < trackY + trackH;
         int hoveredIndex = hoveredTrack ? nearest(gui.mouseX() - trackX, trackW, count) : -1;
 
-        var font = Minecraft.getInstance().font;
+        var font = GlassUi.font();
         float textScale = 14f / 16f;
         int maxTextPx = Math.max(8, (int) Math.floor((segW - 6) / textScale));
         for (int i = 0; i < count; i++) {
             float cx = trackX + 1 + (float) ((i + 0.5) * segW);
-            String raw = labels.get(i);
-            if (font.width(raw) > maxTextPx) {
-                raw = font.plainSubstrByWidth(raw, Math.max(4, maxTextPx - font.width("…"))) + "…";
-            }
-            var item = Component.literal(raw).withStyle(ChatFormatting.BOLD);
+            // Preserve each tab label's Style (including custom FontDescription) while adding bold.
+            Component styled = labels.get(i).copy().withStyle(s -> s.withBold(true));
+            FormattedCharSequence item = Glass.ellipsize(font, styled, maxTextPx);
             int color;
             if (!active) {
                 color = 0xff8c8c8c;

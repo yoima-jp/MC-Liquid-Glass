@@ -24,6 +24,8 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
     private boolean failAction, grid, map;
     private GlassStyle style=Glass.defaultStyle();
     private GlassInput input;
+    private GlassTabBar tabBar;
+    private int tabBarTop;
 
     @Override public GlassStyle glassStyle() { return style; }
 
@@ -127,20 +129,22 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             @Override protected void contents(GuiGraphicsExtractor g) { counter.draw(g,getX()+getWidth()/2,getY()+6,count); }
         });
         cell("Card",new GlassCard(0,0,w,20,text("カード"),(g,x,y,a,b)->{
-            g.text(font,"◆",x+a/2-27,y+6,Glass.ink(),false);
-            g.text(font,"Crystal",x+a/2+5-font.width("Crystal")/2,y+6,Glass.ink(),false);
+            var f = Glass.font();
+            g.text(f,"◆",x+a/2-27,y+6,Glass.ink(),false);
+            g.text(f,"Crystal",x+a/2+5-f.width("Crystal")/2,y+6,Glass.ink(),false);
         },()->{}));
         cell("Lens",new GlassTabs(0,0,w,List.of("I","II","III","IV"),1,i->{}));
         cell("Toast",button("通知を表示",()->tell("Liquid Glass")));
         cell("Cohesion",new GlassCard(0,0,w,20,text("融合"),new GlassCard.Content() {
             private final GlassLens move = new GlassLens();
             public void draw(GuiGraphicsExtractor g,int x,int y,int width,int height) {
+                var f = Glass.font();
                 int gap = (int)Math.round(move.follow(g.mouseX()>=x && g.mouseX()<x+width && g.mouseY()>=y && g.mouseY()<y+20 ? -6 : 1));
                 int half = (width-6)/2;
                 Glass.button(g,x+3,y,half,20);
                 Glass.button(g,x+3+half+gap,y,half,20);
-                g.text(font,"A",x+3+half/2-font.width("A")/2,y+6,Glass.ink(),false);
-                g.text(font,"B",x+3+half+gap+half/2-font.width("B")/2,y+6,Glass.ink(),false);
+                g.text(f,"A",x+3+half/2-f.width("A")/2,y+6,Glass.ink(),false);
+                g.text(f,"B",x+3+half+gap+half/2-f.width("B")/2,y+6,Glass.ink(),false);
             }
         },()->{}) {
             @Override protected void background(GuiGraphicsExtractor gui) {}
@@ -154,12 +158,48 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
         });
         cell("Reveal",new GlassReveal(0,0,w,"★",text("お気に入り"),()->{}));
         cell("Layer",new GlassCard(0,0,w,20,text("レイヤー"),
-            (g,x,y,a,b)->g.text(font,"◇   ◇   ◇",x+a/2-font.width("◇   ◇   ◇")/2,y+6,Glass.ink(),false),()->{}) {
+            (g,x,y,a,b)->{ var f = Glass.font(); g.text(f,"◇   ◇   ◇",x+a/2-f.width("◇   ◇   ◇")/2,y+6,Glass.ink(),false); },()->{}) {
             @Override protected void background(GuiGraphicsExtractor g) { Glass.layer(g,getX(),getY(),getWidth(),getHeight()); }
         });
         popup("Popup","表示",GlassPopup.Kind.DROPDOWN,"A","B","C");
-        maxScroll = Math.max(0,cells.getLast().top()+32-height);
+        tabBarTop = 52 + ((cells.size()+columns-1)/columns)*46 + 4;
+        var tabs = List.of(
+            GlassTabBar.Tab.of(text("Home"),pixelIcon("...#...","..###..",".#####.","#######",".##.##.",".##.##.",".##.##.")),
+            GlassTabBar.Tab.of(text("Explore"),pixelIcon("..###..",".#...#.","#....##","#..##.#","###...#",".#...#.","..###..")),
+            GlassTabBar.Tab.of(text("Library"),pixelIcon("#######","#..#..#","#..#..#","#..#..#","#..#..#","#######","...#...")).withBadge(3),
+            GlassTabBar.Tab.of(text("Settings"),pixelIcon(".#.#.#.","..###..","###.###",".#...#.","###.###","..###..",".#.#.#."))
+        );
+        tabBar = addRenderableWidget(new GlassTabBar(0,0,tabBarWidth(),tabs,0,i->tell(tabs.get(i).label().getString()))
+            .withMinimizeBehavior(GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN));
+        tabBar.setTrailingAction(GlassTabBar.Action.search(()->{
+            tabBar.setMinimized(!tabBar.minimized());
+            tell(tabBar.minimized()?"Tab bar minimized":"Tab bar expanded");
+        }));
+        updateMaxScroll();
         scroll(0);
+        tabBar.onScrollOffset(scroll,maxScroll);
+    }
+
+    private static GlassTabBar.Icon pixelIcon(String... rows) {
+        return (g,x,y,color,selected)->{
+            int left = x-rows[0].length()/2, top = y-rows.length/2;
+            for (int row=0;row<rows.length;row++) {
+                String pixels = rows[row];
+                for (int start=pixels.indexOf('#');start>=0;) {
+                    int end = start+1;
+                    while (end<pixels.length() && pixels.charAt(end)=='#') end++;
+                    g.fill(left+start,top+row,left+end,top+row+1,color);
+                    start = pixels.indexOf('#',end);
+                }
+            }
+        };
+    }
+
+    private int tabBarWidth() { return Math.min(width-32,268); }
+
+    private void updateMaxScroll() {
+        // Leave extra bottom travel so scrolling down minimizes and one scroll-up notch expands while still visible.
+        maxScroll = Math.max(0,tabBarTop+GlassTabBar.DEFAULT_HEIGHT+GlassTabBar.DEFAULT_BOTTOM_MARGIN+46-height);
     }
 
     private void scroll(int dy) {
@@ -170,11 +210,18 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             c.widget.setPosition(c.left+(input?8:c.widget instanceof GlassDateReel?(cellWidth-c.widget.getWidth())/2:0),y+(input?6:c.widget.getHeight()==24?-2:0));
             c.widget.setVisible(y>=38 && y+20<=height);
         }
+        int y = tabBarTop-scroll;
+        int w = tabBarWidth();
+        tabBar.setWidth(w);
+        tabBar.setPosition((width-w)/2,y);
+        tabBar.setVisible(y>=38 && y+GlassTabBar.DEFAULT_HEIGHT<=height);
     }
 
     @Override public boolean mouseScrolled(double x,double y,double sx,double sy) {
         if (super.mouseScrolled(x,y,sx,sy)) return true;
+        if (sy==0) return false;
         scroll(sy>0?-23:23);
+        if (tabBar!=null) tabBar.onScrollOffset(scroll,maxScroll);
         return true;
     }
 
@@ -182,8 +229,9 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
         if (cells.isEmpty() || columns!=Math.clamp((width-16)/148,1,4) || cells.getFirst().left!=(width-columns*(cellWidth+12)+12)/2)
             rebuildWidgets();
         else {
-            maxScroll = Math.max(0,cells.getLast().top()+32-height);
+            updateMaxScroll();
             scroll(0);
+            if (tabBar!=null) tabBar.onScrollOffset(scroll,maxScroll);
         }
     }
 
@@ -207,11 +255,12 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             g.fill(22,-50,29,height+50,0xffffffff);
             pose.popMatrix();
         }
+        var mapFont = Glass.font();
         for (int row=0;row*58<height;row++) {
             for (int x=width/2-columns*78+112+(row%2)*90;x<width;x+=237) {
                 pose.pushMatrix();
                 pose.translate(x,58+row*58).rotate(0.16f).scale(1.8f);
-                g.text(font,"中央通り",0,0,0xff798494,false);
+                g.text(mapFont,"中央通り",0,0,0xff798494,false);
                 pose.popMatrix();
             }
         }
@@ -232,12 +281,17 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        var f = Glass.font();
         if (resetAt!=0 && System.nanoTime()>resetAt) { confirm.reset(); resetAt=0; }
         var heading=style.mode()==GlassStyle.Mode.CLEAR?title:text("Liquid Glass · "+(Glass.dark()?"Dark":"Light"));
         if (dev.liquidglass.GlassQuad.strongRefraction) heading=heading.copy().append(" · 屈折 強");
-        g.text(font,heading,width/2-font.width(heading)/2,12,Glass.ink(),false);
+        g.text(f,heading,width/2-f.width(heading)/2,12,Glass.ink(),false);
         for (Cell c : cells) if (c.widget.isVisible())
-            g.text(font,c.label,c.left+4,c.top-scroll-12,Glass.dark()?0xffcbd5e1:0xff475569,false);
+            g.text(f,c.label,c.left+4,c.top-scroll-12,Glass.dark()?0xffcbd5e1:0xff475569,false);
+        if (tabBar.isVisible()) {
+            String label = "Tab bar (iOS)";
+            g.text(f,label,(width-f.width(label))/2,tabBar.getY()-12,Glass.dark()?0xffcbd5e1:0xff475569,false);
+        }
         super.extractRenderState(g);
         toast.drawTopRight(g,width-8,8);
     }

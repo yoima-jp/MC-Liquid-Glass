@@ -1,0 +1,600 @@
+package dev.liquidglass.api;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.IntConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.util.FormattedCharSequence;
+
+/** A floating glass navigation bar with a draggable selection lens and an optional trailing action. */
+public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
+    public static final int DEFAULT_HEIGHT = 32;
+    public static final int DEFAULT_BOTTOM_MARGIN = 10;
+
+    /** Controls how scroll input automatically minimizes and expands the tab bar (mirrors Apple TabBarMinimizeBehavior). */
+    public enum MinimizeBehavior { NEVER, ON_SCROLL_DOWN, ON_SCROLL_UP }
+
+    @FunctionalInterface
+    public interface Icon {
+        /** Draw around the given center using the supplied ARGB color. May be called in both color passes. */
+        void draw(GuiGraphicsExtractor gui, int centerX, int centerY, int color, boolean selected);
+
+        static Icon glyph(String glyph) {
+            Objects.requireNonNull(glyph);
+            return (gui,x,y,color,selected) -> {
+                var font = Glass.font();
+                Glass.centered(gui,font,glyph,x,y-font.lineHeight/2,color);
+            };
+        }
+
+        static Icon search() {
+            return (gui,x,y,c,selected) -> {
+                gui.fill(x-3,y-5,x+1,y-4,c);
+                gui.fill(x-4,y-4,x-3,y-3,c);
+                gui.fill(x+1,y-4,x+2,y-3,c);
+                gui.fill(x-5,y-3,x-4,y+1,c);
+                gui.fill(x+2,y-3,x+3,y+1,c);
+                gui.fill(x-4,y+1,x-3,y+2,c);
+                gui.fill(x-3,y+2,x+1,y+3,c);
+                for (int i=0;i<3;i++) gui.fill(x+1+i,y+1+i,x+3+i,y+3+i,c);
+            };
+        }
+    }
+
+    /** A tab may omit either its label or its icon. An empty badge is hidden. */
+    public record Tab(Component label, Icon icon, String badge) {
+        public Tab {
+            if (label==null && icon==null) throw new IllegalArgumentException("A tab needs a label or an icon");
+        }
+
+        public static Tab of(Component label, Icon icon) { return new Tab(label,icon,null); }
+        public static Tab of(Icon icon, Component label) { return of(label,icon); }
+        public static Tab of(Icon icon, String label) { return of(Component.literal(label),icon); }
+        public static Tab of(String glyph, Component label) { return of(label,Icon.glyph(glyph)); }
+        public static Tab of(String glyph, String label) { return of(Component.literal(label),Icon.glyph(glyph)); }
+        public static Tab of(Icon icon) { return of((Component)null,icon); }
+        public static Tab label(Component label) { return of(label,(Icon)null); }
+        public static Tab label(String label) { return label(Component.literal(label)); }
+        public Tab withBadge(String badge) { return new Tab(label,icon,badge); }
+        public Tab withBadge(int count) { return withBadge(count>0?Integer.toString(count):null); }
+    }
+
+    public record Action(Icon icon, Component narration, Runnable onPress) {
+        public Action {
+            Objects.requireNonNull(icon);
+            Objects.requireNonNull(narration);
+            Objects.requireNonNull(onPress);
+        }
+
+        public static Action of(Icon icon, Component narration, Runnable onPress) {
+            return new Action(icon,narration,onPress);
+        }
+
+        public static Action of(String glyph, Component narration, Runnable onPress) {
+            return of(Icon.glyph(glyph),narration,onPress);
+        }
+
+        public static Action search(Runnable onPress) {
+            return of(Icon.search(),Component.literal("Search"),onPress);
+        }
+    }
+
+    private static final double SETTLE = 2*Math.PI/0.4;
+    private static final double LIFT = 2*Math.PI/0.25;
+    private static final double SCROLL_THRESHOLD = 0.75;
+    private static final double OFFSET_EPSILON = 1e-6;
+    private enum Part { NONE, TABS, COMPACT, ACTION }
+
+    private final IntConsumer onSelect;
+    private final GlassLens center = new GlassLens(), lift = new GlassLens(), collapse = new GlassLens();
+    private final GlassLens bodyPress = new GlassLens(), actionPress = new GlassLens();
+    private final GlassLens light = new GlassLens(), glow = new GlassLens(), spread = new GlassLens();
+    private List<Tab> tabs;
+    private int selected;
+    private Action trailingAction;
+    private Integer accentColor;
+    private Font customFont;
+    private MinimizeBehavior minimizeBehavior = MinimizeBehavior.NEVER;
+    private double scrollAccum;
+    private double lastScrollOffset = Double.NaN;
+    private Boolean pendingMinimized;
+    private boolean minimized, minimizedTouched, dragging, traveling, actionFocused, actionHovered;
+    private Part pressed = Part.NONE;
+    private int pressedTab;
+    private double downX, pointerX, pointerY;
+    private float lensHitX, lensHitY;
+    private long flashUntil;
+
+    public GlassTabBar(int x, int y, int width, List<Tab> tabs, int selected, IntConsumer onSelect) {
+        this(x,y,width,DEFAULT_HEIGHT,tabs,selected,onSelect);
+    }
+
+    public GlassTabBar(int x, int y, int width, int height, List<Tab> tabs, int selected, IntConsumer onSelect) {
+        super(x,y,width,height,Component.empty());
+        this.onSelect = Objects.requireNonNull(onSelect);
+        setTabs(tabs);
+        selectSilently(selected);
+        center.place(tabFraction(this.selected));
+        collapse.place(0);
+        lift.place(0);
+        bodyPress.place(0);
+        actionPress.place(0);
+    }
+
+    public static GlassTabBar bottom(int screenWidth, int screenHeight, int width, List<Tab> tabs,
+                                     int selected, IntConsumer onSelect) {
+        return new GlassTabBar((screenWidth-width)/2,screenHeight-DEFAULT_BOTTOM_MARGIN-DEFAULT_HEIGHT,
+            width,tabs,selected,onSelect);
+    }
+
+    public int selected() { return selected; }
+
+    /** Selects a tab, wrapping at either end, and notifies the listener when the selection changes. */
+    public void select(int index) {
+        int previous = selected;
+        selectSilently(index);
+        if (selected!=previous) onSelect.accept(selected);
+    }
+
+    public void selectSilently(int index) {
+        selected = Math.floorMod(index,tabs.size());
+        var label = tabs.get(selected).label();
+        setMessage(label!=null?label:Component.literal("Tab "+(selected+1)));
+    }
+
+    public List<Tab> tabs() { return tabs; }
+
+    /** Replaces the tabs without notifying the listener, keeping the current index when possible. */
+    public void setTabs(List<Tab> tabs) {
+        var copy = List.copyOf(tabs);
+        if (copy.isEmpty()) throw new IllegalArgumentException("A tab bar needs at least one tab");
+        this.tabs = copy;
+        pressed = Part.NONE;
+        pendingMinimized = null;
+        selectSilently(Math.min(selected,copy.size()-1));
+    }
+
+    public void setBadge(int index, String badge) {
+        var updated = new ArrayList<>(tabs);
+        updated.set(index,tabs.get(index).withBadge(badge));
+        tabs = List.copyOf(updated);
+    }
+
+    public void setBadge(int index, int count) { setBadge(index,count>0?Integer.toString(count):null); }
+
+    public GlassTabBar withTrailingAction(Action action) { setTrailingAction(action); return this; }
+
+    /** Pass null to remove the action. */
+    public void setTrailingAction(Action action) {
+        trailingAction = action;
+        if (action==null) actionFocused = false;
+        pressed = Part.NONE;
+        pendingMinimized = null;
+    }
+
+    public boolean minimized() { return minimized; }
+    public GlassTabBar withMinimized(boolean minimized) { setMinimized(minimized); return this; }
+
+    public void setMinimized(boolean minimized) {
+        pendingMinimized = null;
+        minimizedTouched = true;
+        if (this.minimized==minimized) return;
+        this.minimized = minimized;
+        pressed = Part.NONE;
+    }
+
+    private void requestMinimized(boolean target) {
+        if (pressed!=Part.NONE) {
+            pendingMinimized = target;
+            return;
+        }
+        setMinimized(target);
+    }
+
+    public MinimizeBehavior minimizeBehavior() { return minimizeBehavior; }
+    public GlassTabBar withMinimizeBehavior(MinimizeBehavior behavior) { setMinimizeBehavior(behavior); return this; }
+
+    public void setMinimizeBehavior(MinimizeBehavior behavior) {
+        this.minimizeBehavior = Objects.requireNonNull(behavior);
+        scrollAccum = 0;
+        lastScrollOffset = Double.NaN;
+        pendingMinimized = null;
+    }
+
+    /**
+     * Updates minimized state from a wheel/trackpad scroll delta (Minecraft Screen#mouseScrolled convention:
+     * negative deltaY scrolls down, positive deltaY scrolls up).
+     */
+    public void onScroll(double deltaY) {
+        if (minimizeBehavior==MinimizeBehavior.NEVER || deltaY==0 || pressed!=Part.NONE) return;
+        if (scrollAccum!=0 && Math.signum(scrollAccum)!=Math.signum(deltaY)) scrollAccum = 0;
+        scrollAccum += deltaY;
+        if (Math.abs(scrollAccum)<SCROLL_THRESHOLD) return;
+        boolean down = scrollAccum<0;
+        scrollAccum = 0;
+        setMinimized(minimizeBehavior==MinimizeBehavior.ON_SCROLL_DOWN ? down : !down);
+    }
+
+    /**
+     * Updates minimized state from a scroll delta and current scroll offset (0 = top).
+     * Returning to the top automatically expands when using ON_SCROLL_DOWN.
+     */
+    public void onScroll(double deltaY, double scrollOffset) {
+        if (minimizeBehavior==MinimizeBehavior.ON_SCROLL_DOWN && scrollOffset<=0) {
+            scrollAccum = 0;
+            requestMinimized(false);
+            return;
+        }
+        if (pressed!=Part.NONE) {
+            pendingMinimized = null;
+            return;
+        }
+        onScroll(deltaY);
+    }
+
+    /**
+     * Updates minimized state from a continuous scroll position (e.g. scrollbar drag or inertia).
+     * Increasing scrollOffset represents scrolling down.
+     */
+    public void onScrollOffset(double scrollOffset, double maxScrollOffset) {
+        if (minimizeBehavior==MinimizeBehavior.NEVER) {
+            lastScrollOffset = scrollOffset;
+            return;
+        }
+        if (minimizeBehavior==MinimizeBehavior.ON_SCROLL_DOWN && scrollOffset<=0) {
+            lastScrollOffset = scrollOffset;
+            requestMinimized(false);
+            return;
+        }
+        if (minimizeBehavior==MinimizeBehavior.ON_SCROLL_UP && maxScrollOffset>0 && scrollOffset>=maxScrollOffset) {
+            lastScrollOffset = scrollOffset;
+            requestMinimized(false);
+            return;
+        }
+        // Moving away from the boundary cancels any stale deferred boundary expand.
+        if (pressed!=Part.NONE) {
+            pendingMinimized = null;
+            lastScrollOffset = scrollOffset;
+            return;
+        }
+        if (Double.isNaN(lastScrollOffset)) {
+            lastScrollOffset = scrollOffset;
+            return;
+        }
+        double delta = scrollOffset-lastScrollOffset;
+        lastScrollOffset = scrollOffset;
+        // Minimize immediately on scroll movement in the configured direction (matching Apple TabBarMinimizeBehavior).
+        if (Math.abs(delta)<=OFFSET_EPSILON) return;
+        boolean down = delta>0;
+        setMinimized(minimizeBehavior==MinimizeBehavior.ON_SCROLL_DOWN ? down : !down);
+    }
+
+    public GlassTabBar withAccentColor(int argb) { setAccentColor(argb); return this; }
+    /** Pass 0 to restore the default iOS blue accent. */
+    public void setAccentColor(int argb) { accentColor = argb==0?null:argb; }
+
+    public Font font() { return customFont!=null ? customFont : Glass.font(); }
+    public GlassTabBar withFont(Font font) { setFont(font); return this; }
+    /** Sets a custom font for this tab bar. Pass null to follow Glass.font(). */
+    public void setFont(Font font) { customFont = font; }
+    @Override public Font glassFont() { return customFont; }
+
+    private record Layout(double left, double middleY, double width, double height, double pad,
+                          double actionX, double actionSize) {
+        double middleX() { return left+width/2; }
+        double span() { return width-2*pad; }
+        double at(double fraction) { return left+pad+fraction*span(); }
+        double fraction(double x) { return (x-left-pad)/span(); }
+
+        Part hit(double x, double y, boolean minimized) {
+            if (actionSize>0 && inCapsule(x-actionX,y-middleY,actionSize,actionSize)) return Part.ACTION;
+            if (height>0 && inCapsule(x-middleX(),y-middleY,width,height)) return minimized?Part.COMPACT:Part.TABS;
+            return Part.NONE;
+        }
+
+        private static boolean inCapsule(double x, double y, double w, double h) {
+            double r = h/2;
+            return Math.hypot(Math.max(0,Math.abs(x)-w/2+r),y)<r;
+        }
+    }
+
+    private Layout layout(double compact) {
+        boolean action = trailingAction!=null;
+        // Keep both hit targets inside the widget even when a screen narrows it.
+        double gap = action?Math.min(Math.max(4,Math.round(height*8f/62f)),width/3.0):0;
+        double diameter = Math.min(height,(width-gap)/(action?2:1));
+        double expandedWidth = action?width-diameter-gap:width;
+        double compactSize = diameter*0.86;
+        double barHeight = mix(diameter,compactSize,compact);
+        double barWidth = mix(expandedWidth,compactSize,compact);
+        double pad = Math.min(Math.max(2,Math.round(height*4f/62f)),barHeight/4);
+        return new Layout(getX(),getY()+height/2.0,barWidth,barHeight,pad,
+            getX()+width-diameter/2,action?diameter:0);
+    }
+
+    private static double mix(double from, double to, double amount) { return from+(to-from)*amount; }
+    private double tabFraction(int index) { return (index+0.5)/tabs.size(); }
+    private int tabAt(Layout layout, double x) { return Math.clamp((int)(layout.fraction(x)*tabs.size()),0,tabs.size()-1); }
+    private Layout currentLayout() { return layout(Math.clamp(collapse.position(),0,1)); }
+
+    @Override protected boolean areCoordinatesInRectangle(double x,double y) {
+        return width>0 && height>0 && currentLayout().hit(x,y,minimized)!=Part.NONE;
+    }
+
+    @Override public void onClick(MouseButtonEvent event, boolean twice) {
+        var layout = currentLayout();
+        pressed = layout.hit(event.x(),event.y(),minimized);
+        pendingMinimized = null;
+        actionFocused = pressed==Part.ACTION;
+        pointerX = downX = event.x();
+        pointerY = event.y();
+        dragging = false;
+        if (pressed==Part.TABS) pressedTab = tabAt(layout,pointerX);
+    }
+
+    @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+        pointerX = event.x();
+        pointerY = event.y();
+        if (pressed==Part.TABS && Math.abs(pointerX-downX)>=2) dragging = true;
+    }
+
+    @Override public void onRelease(MouseButtonEvent event) {
+        var capture = pressed;
+        pressed = Part.NONE;
+        Boolean deferred = pendingMinimized;
+        pendingMinimized = null;
+        minimizedTouched = false;
+        if (isActive()) {
+            var layout = currentLayout();
+            var hit = layout.hit(event.x(),event.y(),minimized);
+            switch (capture) {
+                case ACTION -> { if (hit==Part.ACTION) trailingAction.onPress().run(); }
+                case COMPACT -> { if (hit==Part.COMPACT) setMinimized(false); }
+                case TABS -> { if (dragging || hit==Part.TABS) select(tabAt(layout,event.x())); }
+                case NONE -> {}
+            }
+        }
+        // Only apply a deferred scroll boundary change when the release action itself did not explicitly change minimized state.
+        if (!minimizedTouched && deferred!=null) setMinimized(deferred);
+    }
+
+    @Override public void setFocused(boolean focused) {
+        super.setFocused(focused);
+        if (!focused) {
+            pressed = Part.NONE;
+            pendingMinimized = null;
+            actionFocused = false;
+        }
+    }
+
+    @Override public void setVisible(boolean visible) {
+        super.setVisible(visible);
+        if (!visible) {
+            pressed = Part.NONE;
+            pendingMinimized = null;
+        }
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        if (!isActive() || pressed!=Part.NONE) return false;
+        if (event.isDown() && trailingAction!=null) {
+            actionFocused = true;
+        } else if (event.isUp() && actionFocused) {
+            actionFocused = false;
+        } else if (event.isSelection()) {
+            if (event.repeat()) return true;
+            if (actionFocused && trailingAction!=null) {
+                actionPress.kick(12);
+                trailingAction.onPress().run();
+            } else if (minimized) {
+                setMinimized(false);
+            } else {
+                flashUntil = System.nanoTime()+50_000_000L;
+                onSelect.accept(selected);
+            }
+        } else {
+            int next;
+            if (event.isLeft()) next = selected-1;
+            else if (event.isRight()) next = selected+1;
+            else if (event.key()==InputConstants.KEY_HOME) next = 0;
+            else if (event.key()==InputConstants.KEY_END) next = tabs.size()-1;
+            else return false;
+            actionFocused = false;
+            select(next);
+        }
+        return true;
+    }
+
+    @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+        if (trailingAction!=null && (actionFocused || !isFocused() && actionHovered)) {
+            output.add(NarratedElementType.TITLE,wrapDefaultNarrationMessage(trailingAction.narration()));
+            if (isFocused()) output.add(NarratedElementType.USAGE,"Up arrow returns to the tabs. Press Enter to activate.");
+            return;
+        }
+        output.add(NarratedElementType.TITLE,getMessage());
+        output.add(NarratedElementType.POSITION,Component.translatable("narrator.position.object_list",selected+1,tabs.size()));
+        var badge = tabs.get(selected).badge();
+        if (badge!=null && !badge.isEmpty()) output.add(NarratedElementType.HINT,Component.literal(badge));
+        if (isFocused()) {
+            String usage = minimized?"Press Enter to expand.":"Use the left and right arrows to select a tab.";
+            output.add(NarratedElementType.USAGE,trailingAction!=null?usage+" Down arrow moves to the action.":usage);
+        }
+    }
+
+    @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+        if (width<=0 || height<=0) return;
+        double compact = Math.clamp(collapse.follow(minimized?1:0,SETTLE,0.85),0,1);
+        var layout = layout(compact);
+        boolean tabsHeld = isActive() && pressed==Part.TABS;
+        boolean actionHeld = isActive() && pressed==Part.ACTION;
+        actionHovered = isHovered() && layout.hit(gui.mouseX(),gui.mouseY(),minimized)==Part.ACTION;
+        double target = tabFraction(tabsHeld?pressedTab:selected);
+        double end = 0.5/tabs.size();
+        boolean tracking = tabsHeld && dragging;
+        if (tracking) target = Math.clamp(layout.fraction(pointerX),end,1-end);
+        double position = center.follow(target,tracking?32:SETTLE,tracking?0.90:0.85);
+        double speed = center.speed()*layout.span();
+        boolean moving = Math.abs(position-target)*layout.span()>0.25 || Math.abs(speed)>4;
+        long now = System.nanoTime();
+        if (traveling && !moving && !tabsHeld && !minimized) {
+            flashUntil = now+50_000_000L;
+            spread.place(0);
+        }
+        traveling = moving;
+        boolean floating = !minimized && (tabsHeld || moving);
+        double open = Math.clamp(lift.follow(floating?1:0,floating?LIFT:16,floating?1:0.78),0,1);
+        double flatten = GlassLens.smooth(0.22,0.85,compact);
+        double cx = mix(layout.at(Math.clamp(position,end,1-end)),layout.middleX(),flatten);
+        double cy = layout.middleY();
+        double pillWidth = mix(layout.span()/tabs.size(),layout.span(),flatten);
+        double pillHeight = layout.height()-2*layout.pad();
+        double stretch = Math.min(Math.abs(speed)*0.00035,0.06)*open;
+        double lensWidth = pillWidth*(1+0.12*open+stretch);
+        double lensHeight = pillHeight*(1+0.30*open-0.45*stretch);
+        if (tabsHeld) {
+            lensHitX = (float)Math.clamp(pointerX-cx,-lensWidth/2,lensWidth/2);
+            lensHitY = (float)Math.clamp(pointerY-cy,-lensHeight/2,lensHeight/2);
+        }
+        float shine = (float)light.follow(tabsHeld?1:0,22,1);
+        boolean landing = now<flashUntil;
+        float brightness = (float)glow.follow(landing?0.65:0,landing?70:11,1);
+        float reach = (float)spread.follow(landing || brightness>0.004?1:0,10,1);
+        float alpha = getAlpha()*(isActive()?1f:0.4f);
+        boolean pale = Glass.light();
+        // Match the iOS 26 system blue tint (#0088FF light, #2997FF dark) unless overridden.
+        int accent = accentColor!=null?accentColor:pale?0xff0088ff:0xff2997ff;
+        float press = (float)bodyPress.follow(tabsHeld || isActive() && pressed==Part.COMPACT?1:0,17.6,0.59);
+        Glass.capsule(gui,layout.middleX(),cy,layout.width(),layout.height(),press,
+            (float)(pointerX-layout.middleX()),(float)(pointerY-cy),0,0,0,alpha);
+        var activeFont = font();
+        Glass.withFont(activeFont, () -> drawAction(gui,layout,actionHeld,accent,alpha));
+
+        float lensAlpha = (float)(Math.max(open,brightness*0.2)*(1-flatten));
+        boolean keyboardFocus = isFocused() && !actionFocused && !Minecraft.getInstance().getLastInputType().isMouse();
+        // Resting iOS 26 selection pill is a neutral translucent capsule inside the platter and disappears when minimized.
+        int restingPill = pale ? 0x16000000 : 0x28ffffff;
+        double pillStrength = alpha*(1-lensAlpha)*(1-flatten)*(keyboardFocus?1.5:1.0);
+        if (pillStrength>0.004) {
+            pill(gui,cx,cy,pillWidth,pillHeight,opacity(restingPill,pillStrength));
+        }
+        Glass.withFont(activeFont, () -> drawContents(gui,activeFont,layout,flatten,cx,lensWidth,accent,alpha,pale));
+        if (lensAlpha*alpha>0.004) {
+            Glass.tabBarLens(gui,cx,cy,lensWidth,lensHeight,open,lensHitX,lensHitY,shine,brightness,reach,lensAlpha*alpha);
+        }
+        handleCursor(gui);
+    }
+
+    private void drawAction(GuiGraphicsExtractor gui, Layout layout, boolean held, int accent, float alpha) {
+        float press = (float)actionPress.follow(held?1:0,17.6,0.59);
+        if (trailingAction==null) return;
+        double x = layout.actionX(), y = layout.middleY(), diameter = layout.actionSize();
+        Glass.capsule(gui,x,y,diameter,diameter,press,(float)(pointerX-x),(float)(pointerY-y),
+            Math.clamp(press,0,1),0,0,alpha);
+        boolean highlighted = held || isFocused() && actionFocused;
+        trailingAction.icon().draw(gui,(int)Math.round(x),(int)Math.round(y),
+            opacity(highlighted?accent:Glass.ink(),alpha),highlighted);
+    }
+
+    private void drawContents(GuiGraphicsExtractor gui, Font font, Layout layout, double compact, double cx, double lensWidth,
+                              int accent, float alpha, boolean pale) {
+        int left = (int)Math.ceil(layout.left()+layout.pad());
+        int right = (int)Math.floor(layout.left()+layout.width()-layout.pad());
+        if (left>=right) return;
+        int top = (int)Math.floor(layout.middleY()-layout.height()/2);
+        int bottom = (int)Math.ceil(layout.middleY()+layout.height()/2);
+        int selectLeft = Math.clamp((int)Math.round(cx-lensWidth/2),left,right);
+        int selectRight = Math.clamp((int)Math.round(cx+lensWidth/2),left,right);
+        // Normal and bold glyphs have different advances. Keep the two colors in
+        // disjoint regions so the foreground copy contains just one set of strokes.
+        int ink = Glass.ink();
+        drawTabPass(gui,font,layout,compact,left,selectLeft,top,bottom,ink,alpha,false);
+        drawTabPass(gui,font,layout,compact,selectRight,right,top,bottom,ink,alpha,false);
+        drawTabPass(gui,font,layout,compact,selectLeft,selectRight,top,bottom,accent,alpha,true);
+        if (compact<1) {
+            gui.enableScissor(left,top,right,bottom);
+            drawBadges(gui,font,layout,compact,alpha*(1-compact),pale);
+            gui.disableScissor();
+        }
+    }
+
+    private void drawTabPass(GuiGraphicsExtractor gui, Font font, Layout layout, double compact, int left, int right,
+                             int top, int bottom, int color, float alpha, boolean accent) {
+        if (left>=right) return;
+        gui.enableScissor(left,top,right,bottom);
+        double slot = layout.span()/tabs.size();
+        for (int i=0;i<tabs.size();i++) {
+            boolean activeTab = i==selected;
+            if (!activeTab && compact>=1) continue;
+            Tab tab = tabs.get(i);
+            double x = layout.at(tabFraction(i));
+            if (activeTab) x = mix(x,layout.middleX(),compact);
+            boolean stacked = tab.icon()!=null && tab.label()!=null;
+            double lift = Math.min(5,layout.height()*0.16)*(1-compact);
+            double cy = layout.middleY();
+            if (tab.icon()!=null) {
+                int y = (int)Math.round(cy-(stacked?lift:0));
+                tab.icon().draw(gui,(int)Math.round(x),y,opacity(color,alpha*(activeTab?1:1-compact)),accent);
+            }
+            if (tab.label()!=null && (!stacked || compact<1)) {
+                int ink = opacity(color,alpha*(activeTab && !stacked?1:1-compact));
+                double space = activeTab?mix(slot,layout.span(),compact):slot;
+                double y = cy+(stacked?Math.min(6.0,layout.height()*0.19):0);
+                drawLabel(gui,font,tab.label(),x,y,space-4,0.80,ink,accent);
+            }
+        }
+        gui.disableScissor();
+    }
+
+    private void drawBadges(GuiGraphicsExtractor gui, Font font, Layout layout, double compact, double alpha, boolean pale) {
+        for (int i=0;i<tabs.size();i++) {
+            Tab tab = tabs.get(i);
+            String badge = tab.badge();
+            if (badge==null || badge.isEmpty()) continue;
+            double center = layout.at(tabFraction(i));
+            if (i==selected) center = mix(center,layout.middleX(),compact);
+            double h = Math.min(9,layout.height()/2);
+            double w = Math.min(layout.span()/tabs.size(),Math.max(h,font.width(badge)*0.65+4));
+            double x = center+(tab.icon()!=null?6:Math.min(10,layout.span()/tabs.size()/3));
+            double y = layout.middleY()-Math.min(10,layout.height()*0.28);
+            pill(gui,x,y,w,h,opacity(pale?0xffff3b30:0xffff453a,alpha));
+            drawLabel(gui,font,Component.literal(badge),x,y,w-2,0.65,opacity(0xffffffff,alpha),false);
+        }
+    }
+
+    private static void drawLabel(GuiGraphicsExtractor gui, Font font, Component label, double x, double y,
+                                  double available, double maxScale, int color, boolean bold) {
+        if (available<=0 || color>>>24==0) return;
+        var text = label.getVisualOrderText();
+        FormattedCharSequence strong = sink -> text.accept((i,style,cp) -> sink.accept(i,style.withColor((TextColor)null).withBold(true),cp));
+        int boldWidth = font.width(strong);
+        if (boldWidth==0) return;
+        double scale = Math.min(maxScale,available/boldWidth);
+        FormattedCharSequence run = bold?strong:
+            sink -> text.accept((i,style,cp) -> sink.accept(i,style.withColor((TextColor)null).withBold(false),cp));
+        int width = bold?boldWidth:font.width(run);
+        var pose = gui.pose();
+        pose.pushMatrix();
+        pose.translate((float)x,(float)y).scale((float)scale);
+        gui.text(font,run,-width/2,-font.lineHeight/2,color,false);
+        pose.popMatrix();
+    }
+
+    private static void pill(GuiGraphicsExtractor gui,double x,double y,double w,double h,int color) {
+        Glass.pill(gui,(int)Math.round(x-w/2),(int)Math.round(y-h/2),(int)Math.round(w),(int)Math.round(h),color);
+    }
+
+    private static int opacity(int argb, double opacity) {
+        return (argb&0x00ffffff) | (int)Math.round((argb>>>24)*Math.clamp(opacity,0,1))<<24;
+    }
+}

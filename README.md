@@ -10,7 +10,7 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 | --- | --- | --- |
 | liquid-glass-api-2.0.0+26.4.jar | GPU 描画と部品。単独では標準 UI の外観を変えません | なし |
 | liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーション付きレシピブック、ツールチップ、トースト波紋、スクロールバー、選択枠、確認ダイアログ） | API |
-| liquid-glass-test-2.0.0+26.4.jar | F8 で 28 例の操作画面を開閉 | API |
+| liquid-glass-test-2.0.0+26.4.jar | F8 で 28 例 + iOS タブバーの操作画面を開閉 | API |
 
 通常プレイは API と UI、部品の確認だけなら API と Test を使います。3つを同時に入れることもできます。独自のテクスチャを描く一般的なボタンや HUD は置換対象外です（レシピブックの開閉・フィルターボタンは除く）。クリエイティブインベントリのカテゴリタブと検索欄はバニラのまま残します。
 
@@ -23,6 +23,7 @@ F8 と比較用の本家ページは標準で白背景です。F8 画面で F7 �
 - Input は空欄でもガラスを表示します。入力すると右端から消去ボタンが分離し、空欄に戻すと合流します。
 - Badge は文字がガラスの縁で屈折します。ポインターを重ねると流れが加速し、長押しで明るくなり、ドラッグ中は光がポインターに追従します。
 - Tabs と Lens は押したまま左右に動かし、離した位置で切り替えます。選択中の項目ならすぐに、別の項目なら 100 ミリ秒長押しするか 2 GUI 単位以上動かすと、背景と文字を屈折させるレンズが現れます。別の項目を長押しして横に動かさず、枠の外で離すと元の選択に戻ります。
+- Tab bar (iOS) は F8 画面の下部（スクロール先）に配置しています。iOS 26 のフローティングカプセル型タブバーを再現しており、ドラッグ・クリック時にフルカラーの光学拡大レンズが滑らかに追従し、バッジ表示、右端の分離アクション（検索）ボタン、最小化／展開、スクロール連動の自動最小化（`MinimizeBehavior.ON_SCROLL_DOWN` / `ON_SCROLL_UP`）に対応します。
 - Slide to confirm は押した丸の周囲でレールと塗りが膨らみ、レンズ越しに文字や塗りの境界が屈折します。右端に達すると押したままでも確定します。90% 以上で離すか、半分を越えて右に素早くフリックしても確定します。途中でゆっくり離すと戻ります。キーボードでは Space または Enter を 0.9 秒長押しします。
 - Search はその場で入力し、候補を Tab または右キーで補完、上下キーと Enter で選択できます。Esc で入力を消し、もう一度押すと閉じます。
 - Cohesion はマウスを乗せると A と B が近づきます。Date reel は列ごとに上下ドラッグまたはホイールで操作します。
@@ -74,6 +75,7 @@ Glass.withStyle(style, () -> {
 - `withTint` はボタンやレイヤーの着色を 0〜1 で指定します。GPU では 0.01 刻みです。入力欄、カード、バッジなどはそれぞれの素材の着色を使います。
 - `withRefraction` と `withShadow` は縁の屈折と影の倍率です。0〜3 の範囲で、GPU では 0.1 刻みです。通常は 1、無効は 0 です。
 - `Glass.style()` は現在の設定、`Glass.defaultStyle()` は全体の既定値です。全体の変更は他の Mod と標準 UI 置換にも及び、ゲーム終了まで有効です。永続化する場合は呼び出し側の設定から復元してください。
+- 自作フォントも同様に適用できます。全体の既定値は `Glass.setDefaultFont(font)`（`null` で標準フォントへ復帰）、画面単位は `Glass.Fonted` 実装（`GlassPopup` へ継承。背景の親画面には漏れません）、描画範囲単位は `Glass.withFont(font, () -> ...)`、ウィジェット単位は各ウィジェットの `setFont(font)` / `withFont(font)` で指定できます。`liquid-glass-ui` 導入時は置換された標準ボタン・スライダー・チェックボックス・入力欄・タブ・選択 UI にも `Glass.font()` が反映されます。リソースパックのフォント定義（`assets/<namespace>/font/<name>.json`）は `Glass.resourceFont(Identifier.fromNamespaceAndPath(ns, name))` で全コンポーネント向けの `Font` に変換できます（未指定および `minecraft:default` のテキストを置換し、他の明示フォント指定は保持します）。`Component` 側の `Style#withFont(...)` も文字分割アニメーションや切り詰めを含め保持されます。
 
 ## 他の Mod から使う
 
@@ -89,11 +91,15 @@ fabric.mod.json の depends に `"liquidglass": ">=2.0.0"` を追加し、利用
 
 ```java
 import dev.liquidglass.api.GlassButton;
+import dev.liquidglass.api.GlassTabBar;
 import dev.liquidglass.api.RangeSlider;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 
 // Screen のフィールドと init メソッド
 private double volume = 0.5;
+private double maxScrollOffset = 200;
+private GlassTabBar tabBar;
 
 @Override
 protected void init() {
@@ -101,14 +107,27 @@ protected void init() {
         Component.literal("戻る"), this::onClose));
     addRenderableWidget(new RangeSlider(20, 50, 120,
         Component.literal("音量"), volume, v -> volume = v));
+    tabBar = addRenderableWidget(GlassTabBar.bottom(width, height, 240, List.of(
+        GlassTabBar.Tab.of("⌂", "ホーム"),
+        GlassTabBar.Tab.of("★", "探索"),
+        GlassTabBar.Tab.of("≡", "一覧").withBadge(3)
+    ), 0, index -> {})
+        .withMinimizeBehavior(GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN));
+    // 初期オフセットを記録しておくと最初のスクロールから反応します
+    tabBar.onScrollOffset(0, maxScrollOffset);
+}
+
+// スクロール可能なコンテンツ領域の更新箇所から通知する
+private void onContentScroll(double scrollOffset, double maxScrollOffset) {
+    if (tabBar != null) tabBar.onScrollOffset(scrollOffset, maxScrollOffset);
 }
 ```
 
-背景だけなら extractRenderState 内で `Glass.layer(gui, x, y, width, height)` を呼び、その上に文字を描きます。隣と融合する面には `Glass.button` を使います。波紋だけを使う場合は、動かしたい部品を描いた後に `Glass.gather(gui, centerX, centerY, elapsedMillis)` を毎フレーム呼び、波紋に重ねる通知を最後に描きます。経過時間は引き込み開始からのミリ秒、座標は GUI 単位です。[実際の配置例](src/gallery/java/dev/liquidglass/gallery/GalleryScreen.java) と [公開 API](src/main/java/dev/liquidglass/api) も参照してください。
+背景だけなら extractRenderState 内で `Glass.layer(gui, x, y, width, height)`（完全なカプセル形状なら `Glass.capsule(gui, x, y, width, height)`）を呼び、その上に文字を描きます。隣と融合する面には `Glass.button` を使います。波紋だけを使う場合は、動かしたい部品を描いた後に `Glass.gather(gui, centerX, centerY, elapsedMillis)` を毎フレーム呼び、波紋に重ねる通知を最後に描きます。経過時間は引き込み開始からのミリ秒、座標は GUI 単位です。[実際の配置例](src/gallery/java/dev/liquidglass/gallery/GalleryScreen.java) と [公開 API](src/main/java/dev/liquidglass/api) も参照してください。
 
 | 機能 | クラス |
 | --- | --- |
-| ボタン、非同期処理、グループ、タブ | GlassButton、GlassActionButton、GlassButtonGroup、GlassTabs |
+| ボタン、非同期処理、グループ、タブ、iOS タブバー | GlassButton、GlassActionButton、GlassButtonGroup、GlassTabs、GlassTabBar |
 | スライダー、スライド確定、スイッチ、チェック | RangeSlider、SlideToConfirm、GlassToggle の SWITCH と CHECKBOX |
 | 入力、日時、数値 | GlassInput、GlassDateReel、GlassCounter |
 | 選択、ドロップダウン、メニュー、ポップオーバー、ダイアログ、検索、アコーディオン | GlassPopup.trigger の Kind で指定 |

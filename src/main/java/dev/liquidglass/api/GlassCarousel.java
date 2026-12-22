@@ -51,7 +51,7 @@ public final class GlassCarousel extends GlassTabs {
             gui.pose().pushMatrix();
             gui.pose().translate(getX()+width/2f+delta,getY()+10).scale(1-0.1f*far);
             Glass.card(gui,-face/2,-10,face,height,alpha,10);
-            Glass.centered(gui,Minecraft.getInstance().font,items.get(i),0,-4,(Math.round(alpha*255)<<24)|(Glass.ink()&0xffffff));
+            Glass.centered(gui,font(),items.get(i),0,-4,(Math.round(alpha*255)<<24)|(Glass.ink()&0xffffff));
             gui.pose().popMatrix();
         }
         gui.disableScissor();

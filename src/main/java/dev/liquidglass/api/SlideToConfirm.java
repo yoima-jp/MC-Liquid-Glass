@@ -147,12 +147,14 @@ public final class SlideToConfirm extends RangeSlider {
         int h = (int)Math.round(16*(1+0.12*p)*(1-0.12*stretch)*(1+0.6*squash)*(1+0.12*popY.follow(0,12,0.34)));
         int cx = x+10+(int)Math.round(pos);
         Glass.liquidFill(gui,x+off,y,width-off,pos-off,lag-off,lift,Math.max(p,Math.max(draw,Math.max(pos,lag)/3)));
-        var font = Minecraft.getInstance().font;
+        var font = font();
         if (draw<0.33) {
             double open=Math.clamp(p,0,1);
             int alpha=(int)(255*(1-GlassLens.smooth(0,1.0/3,draw))*(1-0.7*open));
             float scale=0.92f;
-            int length=font.width(prompt);
+            var glyphs = Glass.glyphs(prompt,font);
+            float length = 0;
+            for (var g : glyphs) length += g.advance();
             float left=x+(width-length*scale)/2+10+(float)(6*open);
             if (alpha>3) {
                 gui.enableScissor(Math.clamp(cx,x,getRight()),y,getRight(),y+20);
@@ -161,17 +163,17 @@ public final class SlideToConfirm extends RangeSlider {
                 // A triangular mask crosses the prompt from -25% to 125% every two seconds.
                 double phase=((System.nanoTime()-shimmerStart)%2_000_000_000L)/2e9;
                 double band=length*(1.5*phase-0.25);
-                String text=prompt.getString();
-                int at=0;
-                for (int i=0;i<text.length();) {
-                    int cp=text.codePointAt(i);
-                    String glyph=Character.toString(cp);
-                    int advance=font.width(glyph);
-                    double dim=Math.min(1,Math.abs(at+advance*0.5-band)*scale/text.length());
+                float at=0;
+                int count = Math.max(1,glyphs.size());
+                for (var g : glyphs) {
+                    float advance=g.advance();
+                    double dim=Math.min(1,Math.abs(at+advance*0.5-band)*scale/count);
                     int shade=(int)Math.round(Glass.light()?23*dim:255-92*dim);
-                    gui.text(font,glyph,at,0,(alpha<<24)|shade*0x010101,false);
+                    gui.pose().pushMatrix();
+                    gui.pose().translate(at,0);
+                    gui.text(font,g.sequence(),0,0,(alpha<<24)|shade*0x010101,false);
+                    gui.pose().popMatrix();
                     at+=advance;
-                    i+=Character.charCount(cp);
                 }
                 gui.pose().popMatrix();
                 gui.disableScissor();

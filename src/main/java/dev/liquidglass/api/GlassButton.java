@@ -1,6 +1,7 @@
 package dev.liquidglass.api;
 
 import dev.liquidglass.GlassMotion;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -9,16 +10,27 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** A standalone glass button, independent of the vanilla UI mod. */
-public class GlassButton extends AbstractWidget {
+public class GlassButton extends AbstractWidget implements Glass.Fonted {
     protected final GlassMotion motion = new GlassMotion();
     private final GlassSwap swap = new GlassSwap();
     protected boolean held;
     private final Runnable action;
+    private Font customFont;
 
     public GlassButton(int x, int y, int width, int height, Component label, Runnable action) {
         super(x,y,width,height,label);
         this.action = action;
     }
+
+    /** Returns this widget's explicit font, or falls back to Glass.font(). */
+    public Font font() { return customFont!=null ? customFont : Glass.font(); }
+
+    /** Sets a custom font for this widget. Pass null to follow Glass.font(). */
+    public void setFont(Font font) { customFont = font; }
+
+    public GlassButton withFont(Font font) { setFont(font); return this; }
+
+    @Override public Font glassFont() { return customFont; }
 
     @Override public void onClick(MouseButtonEvent event, boolean twice) {
         held = true;
@@ -56,7 +68,7 @@ public class GlassButton extends AbstractWidget {
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
         gui.pose().pushMatrix();
         motion.draw(gui,this,isHighlighted(),held,-1);
-        contents(gui);
+        Glass.withFont(font(), () -> contents(gui));
         gui.pose().popMatrix();
         handleCursor(gui);
     }

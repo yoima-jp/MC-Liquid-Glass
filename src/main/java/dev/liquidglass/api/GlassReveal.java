@@ -23,7 +23,7 @@ public final class GlassReveal extends GlassButton {
         if (last!=0) progress = Math.clamp(progress+(shown?1:-1)*(now-last)/320000000.0,0,1);
         last = now;
         double t = GlassLens.bezier(progress,0.4,0,0.6,1);
-        var font = Minecraft.getInstance().font;
+        var font = font();
         int cx = getX()+width/2;
         float scale=0.86f;
         int w = Math.min(width,20+Math.round((float)(font.width(icon)*(1-t)+font.width(getMessage())*scale*t)));

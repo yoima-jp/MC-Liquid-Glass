@@ -1,12 +1,19 @@
 package dev.liquidglass.api;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
-public final class GlassToast {
+public final class GlassToast implements Glass.Fonted {
     private Component message;
     private long start;
+    private Font customFont;
+
+    public Font font() { return customFont!=null ? customFont : Glass.font(); }
+    public GlassToast withFont(Font font) { setFont(font); return this; }
+    /** Sets a custom font for this toast. Pass null to follow Glass.font(). */
+    public void setFont(Font font) { customFont = font; }
+    @Override public Font glassFont() { return customFont; }
     public void show(Component message) {
         this.message = message;
         start = System.nanoTime();
@@ -38,7 +45,7 @@ public final class GlassToast {
         Glass.pane(gui,-90,-24,180,24,alpha,12);
         pose.translate(-82,-12);
         pose.scale(0.875f);
-        gui.text(Minecraft.getInstance().font,message,0,-4,((int)(255*alpha)<<24)|Glass.panelInk(),false);
+        gui.text(font(),message,0,-4,((int)(255*alpha)<<24)|Glass.panelInk(),false);
         pose.popMatrix();
     }
 }

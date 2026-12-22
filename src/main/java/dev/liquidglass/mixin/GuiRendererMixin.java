@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GuiRenderer.class)
 abstract class GuiRendererMixin {
     @Shadow @Final private List<?> draws;
+    @Shadow private StagedVertexBuffer.Draw previousDraw;
     @Unique private GlassBackdrop liquidglass$background;
     @Unique private final BitSet liquidglass$starts = new BitSet();
     @Unique private final BitSet liquidglass$foreground = new BitSet();
@@ -72,6 +74,12 @@ abstract class GuiRendererMixin {
         return q.readsForeground()?liquidglass$background.foreground(q.needsDownsample()):liquidglass$background.textures;
     }
 
+    @Inject(method = "addElementToMesh", at = @At("HEAD"))
+    private void liquidglass$splitBeforeIsolated(GuiElementRenderState state, CallbackInfo ci) {
+        // Force a fresh Draw batch so back-to-back CAPSULE quads never merge and skip foreground capture.
+        if (state instanceof GlassQuad q && q.isolatesBatch()) previousDraw = null;
+    }
+
     @Inject(method = "addElementToMesh", at = @At("RETURN"))
     private void liquidglass$record(GuiElementRenderState state, CallbackInfo ci) {
         if (state instanceof GlassQuad q) {
@@ -80,6 +88,7 @@ abstract class GuiRendererMixin {
             if (q.readsForeground()) liquidglass$foreground.set(index);
             if (q.fraction()==GlassQuad.PANEL || q.fraction()==GlassQuad.POPUP) liquidglass$panels.set(index);
             if (q.needsDownsample()) liquidglass$downsample.set(index);
+            if (q.isolatesBatch()) previousDraw = null;
         }
     }
 

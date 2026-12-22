@@ -42,6 +42,8 @@ public record GlassQuad(ScreenRectangle rect, Matrix3x2fc pose, ScreenRectangle 
             .withPrimitiveTopology(PrimitiveTopology.QUADS).withVertexBinding(0, format).build();
     });
 
+    public static final int TAB_BAR_LENS = -26;
+    public static final int CAPSULE = -25;
     public static final int TEXT_LENS = -24;
     public static final int FIELD = -21;
     public static final int ACCORDION = -18;
@@ -61,7 +63,12 @@ public record GlassQuad(ScreenRectangle rect, Matrix3x2fc pose, ScreenRectangle 
 
     public boolean readsForeground() {
         return needsDownsample() || fraction==LAYER || fraction==CONFIRM || fraction==BADGE ||
-            fraction==SOFTEN || fraction==TAB_LENS || fraction==TEXT_LENS;
+            fraction==SOFTEN || fraction==TAB_LENS || fraction==TEXT_LENS || fraction==CAPSULE || fraction==TAB_BAR_LENS;
+    }
+
+    /** Floating capsules split the draw batch so consecutive capsules each capture the live foreground without overwriting scene. */
+    public boolean isolatesBatch() {
+        return fraction==CAPSULE;
     }
 
     public static boolean strongRefraction;

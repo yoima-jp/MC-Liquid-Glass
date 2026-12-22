@@ -25,6 +25,8 @@ abstract class MenuDriver {
     @Unique private long biomeStarted;
     @Unique private MouseButtonEvent drag;
     @Unique private AbstractWidget subtitles;
+    @Unique private net.minecraft.client.gui.components.Checkbox probeCheck;
+    @Unique private int probeCheckW, probeCheckH;
     @Unique private final KeyEvent space = new KeyEvent(InputConstants.KEY_SPACE, InputConstants.KEYCODE_SPACE, 0, false);
 
     @Unique private MouseButtonEvent move(Minecraft mc, int x, int y) {
@@ -156,6 +158,76 @@ abstract class MenuDriver {
             case 588 -> {
                 subtitles.keyPressed(space);
                 subtitles.keyReleased(space);
+                // Verify UI-bundled custom font behavior: EditBox caller font preservation/restoration and Checkbox live wrap/restore.
+                var uniform = dev.liquidglass.api.Glass.resourceFont(net.minecraft.resources.Identifier.withDefaultNamespace("uniform"));
+                var callerBox = new net.minecraft.client.gui.components.EditBox(uniform, 0, 0, 120, 20, net.minecraft.network.chat.Component.literal("box"));
+                callerBox.setValue("hello");
+                if (((dev.liquidglass.mixin.EditBoxAccess)callerBox).liquidglass$font()!=uniform)
+                    throw new AssertionError("EditBoxMixin overwrote caller-supplied font when no Glass default font was set");
+                try {
+                    dev.liquidglass.api.Glass.setDefaultFont(uniform);
+                    var defaultBox = new net.minecraft.client.gui.components.EditBox(mc.font, 0, 0, 60, 20, net.minecraft.network.chat.Component.literal("box"));
+                    defaultBox.setValue("MMMMMMMMMMMMMMMMMMMM");
+                    defaultBox.moveCursorToEnd(false);
+                    if (((dev.liquidglass.mixin.EditBoxAccess)defaultBox).liquidglass$font()!=uniform)
+                        throw new AssertionError("EditBoxMixin did not apply Glass default font");
+                    defaultBox.setBordered(false);
+                    if (((dev.liquidglass.mixin.EditBoxAccess)defaultBox).liquidglass$font()!=mc.font)
+                        throw new AssertionError("EditBoxMixin did not restore original font after setBordered(false)");
+                } finally {
+                    dev.liquidglass.api.Glass.setDefaultFont(null);
+                }
+                // Verify adjustWidth respects caller-supplied Font when no Glass custom font is active.
+                var callerCheck = net.minecraft.client.gui.components.Checkbox.builder(
+                    net.minecraft.network.chat.Component.literal("MMMMMMMMMM"), mc.font).build();
+                int defaultCheckW = callerCheck.getWidth();
+                int uniformAdjustedW = callerCheck.adjustWidth(200, uniform);
+                if (uniformAdjustedW == defaultCheckW)
+                    throw new AssertionError("Checkbox.adjustWidth ignored caller-supplied font when custom font was unset");
+                // Verify Checkbox constructed while a custom font is active measures immediately for centered layouts (e.g. WarningScreen),
+                // while an explicit .maxWidth(...) matching the original font's natural width is never exceeded under a wider custom font.
+                try {
+                    dev.liquidglass.api.Glass.setDefaultFont(uniform);
+                    var preCenteredCheck = net.minecraft.client.gui.components.Checkbox.builder(
+                        net.minecraft.network.chat.Component.literal("MMMMMMMMMM"), mc.font).build();
+                    if (preCenteredCheck.getWidth() != uniformAdjustedW)
+                        throw new AssertionError("Checkbox did not measure with active custom font at construction ("+preCenteredCheck.getWidth()+" vs "+uniformAdjustedW+")");
+                    dev.liquidglass.api.Glass.setDefaultFont(mc.font);
+                    var cappedCheck = net.minecraft.client.gui.components.Checkbox.builder(
+                        net.minecraft.network.chat.Component.literal("MMMMMMMMMM"), uniform).maxWidth(uniformAdjustedW).build();
+                    if (cappedCheck.getWidth() > uniformAdjustedW)
+                        throw new AssertionError("Explicit maxWidth equal to original natural width was exceeded ("+cappedCheck.getWidth()+" > "+uniformAdjustedW+")");
+                } finally {
+                    dev.liquidglass.api.Glass.setDefaultFont(null);
+                }
+
+                probeCheck = net.minecraft.client.gui.components.Checkbox.builder(
+                    net.minecraft.network.chat.Component.literal("MMMMMMMMMM"), mc.font).maxWidth(200).build();
+                // Simulate TelemetryInfoScreen resizing an existing Checkbox before custom font apply/restore.
+                probeCheck.adjustWidth(58, mc.font);
+                probeCheckW = probeCheck.getWidth();
+                probeCheckH = probeCheck.getHeight();
+                var checkScreen = new net.minecraft.client.gui.screens.Screen(net.minecraft.network.chat.Component.empty()) {
+                    @Override protected void init() { addRenderableWidget(probeCheck); }
+                };
+                mc.gui.setScreen(checkScreen);
+                dev.liquidglass.api.Glass.setDefaultFont(uniform);
+            }
+            case 592 -> {
+                if (probeCheck.getWidth()==probeCheckW && probeCheck.getHeight()==probeCheckH)
+                    throw new AssertionError("Checkbox did not re-measure under custom font");
+                dev.liquidglass.api.Glass.setDefaultFont(null);
+            }
+            case 596 -> {
+                if (probeCheck.getWidth()!=probeCheckW || probeCheck.getHeight()!=probeCheckH)
+                    throw new AssertionError("Checkbox did not restore original size ("+probeCheck.getWidth()+"x"+probeCheck.getHeight()+" vs "+probeCheckW+"x"+probeCheckH+")");
+                mc.gui.setScreen(new OptionsScreen(mc.gui.screen(), mc.options));
+                var uniform = dev.liquidglass.api.Glass.resourceFont(net.minecraft.resources.Identifier.withDefaultNamespace("uniform"));
+                dev.liquidglass.api.Glass.setDefaultFont(uniform);
+            }
+            case 602 -> Shots.request = "optionsUniform";
+            case 606 -> {
+                dev.liquidglass.api.Glass.setDefaultFont(null);
                 mc.stop();
             }
         }
@@ -169,7 +241,7 @@ abstract class MenuDriver {
         if (tick==64) mc.keyboardHandler.keyPress(mc.getWindow().handle(), 1,
             new KeyEvent(InputConstants.KEY_F8,0,0,false));
         if (tick==92) {
-            if (mc.gui.screen().children().size()!=28) throw new AssertionError("Gallery did not open");
+            if (mc.gui.screen().children().size()<28) throw new AssertionError("Gallery did not open");
             Shots.request = "gallery";
         }
         if (tick>=93 && tick<117) {
@@ -586,7 +658,218 @@ abstract class MenuDriver {
             if (t==72) Shots.request="themeClear";
             return;
         }
-        tick -= 662;
+        if (tick>=1133 && tick<1243) {
+            int t=tick-1133;
+            var screen=mc.gui.screen();
+            var bar=(dev.liquidglass.api.GlassTabBar)screen.children().get(28);
+            if (t==0) {
+                // Horizontal scroll (sy == 0) must not move vertical content or minimize the tab bar.
+                if (screen.mouseScrolled(320,180,-1,0)) throw new AssertionError("Horizontal scroll should not be consumed");
+                for (int i=0;i<5;i++) screen.mouseScrolled(320,180,0,-1);
+                if (!bar.isVisible()) throw new AssertionError("Tab bar did not scroll into view");
+                if (!bar.minimized()) throw new AssertionError("Tab bar did not auto-minimize on scroll down");
+                screen.mouseScrolled(320,180,0,1);
+                if (!bar.isVisible()) throw new AssertionError("Tab bar left view after scroll up");
+                if (bar.minimized()) throw new AssertionError("Tab bar did not auto-expand on scroll up");
+
+                // Exercise custom font metrics, pre-render EditBox click positioning, and live rendering with uniform font.
+                var baseFont = mc.font;
+                var uniform = dev.liquidglass.api.Glass.resourceFont(net.minecraft.resources.Identifier.withDefaultNamespace("uniform"));
+                if (uniform.width("MMMMMMMMMM")==baseFont.width("MMMMMMMMMM"))
+                    throw new AssertionError("Uniform font width matched default unexpectedly");
+                var probeInput = new dev.liquidglass.api.GlassInput(0,0,160,net.minecraft.network.chat.Component.literal("hint"),s->{});
+                probeInput.setValue("MMMMMMMMMMMMMMMMMMMM");
+                probeInput.onClick(new MouseButtonEvent(probeInput.getX()+45,probeInput.getY()+4,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,0)),false);
+                int defaultCursor = probeInput.getCursorPosition();
+                try {
+                    dev.liquidglass.api.Glass.setDefaultFont(uniform);
+                    // Click BEFORE any render frame with the new font to verify pre-input font sync & cursor hit-testing.
+                    probeInput.onClick(new MouseButtonEvent(probeInput.getX()+45,probeInput.getY()+4,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,0)),false);
+                    int uniformCursor = probeInput.getCursorPosition();
+                    if (uniformCursor==defaultCursor)
+                        throw new AssertionError("Pre-render GlassInput click did not use updated font ("+defaultCursor+")");
+                    if (((dev.liquidglass.mixin.EditBoxAccess)probeInput).liquidglass$font()!=uniform)
+                        throw new AssertionError("GlassInput EditBox font did not sync");
+                    var btn = (dev.liquidglass.api.GlassButton)screen.children().get(0);
+                    btn.withFont(baseFont);
+                    if (btn.font()!=baseFont) throw new AssertionError("GlassButton.withFont override failed");
+                    btn.setFont(null);
+                    // Verify popup inherits anchor Fonted override while unstyled popups report no custom font.
+                    var anchor = new dev.liquidglass.api.GlassButton(0,0,80,20,net.minecraft.network.chat.Component.literal("A"),()->{}).withFont(baseFont);
+                    var popup = new dev.liquidglass.api.GlassPopup(screen,anchor,dev.liquidglass.api.GlassPopup.Kind.MENU,java.util.List.of("X","Y"),i->{});
+                    if (popup.glassFont()!=baseFont) throw new AssertionError("GlassPopup did not inherit anchor font");
+                } finally {
+                    dev.liquidglass.api.Glass.setDefaultFont(null);
+                }
+                var plainAnchor = new dev.liquidglass.api.GlassButton(0,0,80,20,net.minecraft.network.chat.Component.literal("P"),()->{});
+                var plainPopup = new dev.liquidglass.api.GlassPopup(screen,plainAnchor,dev.liquidglass.api.GlassPopup.Kind.MENU,java.util.List.of("X","Y"),i->{});
+                if (plainPopup.glassFont()!=null) throw new AssertionError("Unstyled GlassPopup reported non-null glassFont");
+
+                // Verify proportional font switch converges displayPos so the cursor stays inside the visible substring.
+                var propInput = new dev.liquidglass.api.GlassInput(0,0,50,net.minecraft.network.chat.Component.literal("hint"),uniform,s->{});
+                propInput.setValue("iiiiiiWWWWWW");
+                propInput.moveCursorToEnd(false);
+                propInput.setFont(baseFont);
+                int propDisplayPos = ((dev.liquidglass.mixin.EditBoxAccess)propInput).liquidglass$displayPos();
+                String propVisible = baseFont.plainSubstrByWidth(propInput.getValue().substring(propDisplayPos), propInput.getInnerWidth());
+                if (propDisplayPos + propVisible.length() < propInput.getCursorPosition())
+                    throw new AssertionError("Proportional font switch left cursor outside visible range: displayPos="+propDisplayPos+" visible="+propVisible);
+
+                // Verify supplementary-plane surrogate pairs are never split across displayPos on font switch or setValue.
+                var emojiInput = new dev.liquidglass.api.GlassInput(0,0,38,net.minecraft.network.chat.Component.literal("hint"),uniform,s->{});
+                emojiInput.setValue("\uD83D\uDE00i");
+                emojiInput.moveCursorToEnd(false);
+                emojiInput.setFont(baseFont);
+                int emojiPos = ((dev.liquidglass.mixin.EditBoxAccess)emojiInput).liquidglass$displayPos();
+                String emojiVal = emojiInput.getValue();
+                if (emojiPos > 0 && emojiPos < emojiVal.length() && Character.isLowSurrogate(emojiVal.charAt(emojiPos)))
+                    throw new AssertionError("Font switch split surrogate pair at displayPos="+emojiPos);
+                emojiInput.setValue("\uD83D\uDE00i");
+                int emojiSetPos = ((dev.liquidglass.mixin.EditBoxAccess)emojiInput).liquidglass$displayPos();
+                if (emojiSetPos > 0 && emojiSetPos < emojiVal.length() && Character.isLowSurrogate(emojiVal.charAt(emojiSetPos)))
+                    throw new AssertionError("setValue split surrogate pair at displayPos="+emojiSetPos);
+
+                // Exercise small delta accumulation, ON_SCROLL_UP, and boundary arrival while holding trailing action.
+                int[] actionCount = {0};
+                var probeBar = new dev.liquidglass.api.GlassTabBar(0,0,220,
+                    java.util.List.of(dev.liquidglass.api.GlassTabBar.Tab.label("A"),dev.liquidglass.api.GlassTabBar.Tab.label("B")),0,i->{})
+                    .withTrailingAction(dev.liquidglass.api.GlassTabBar.Action.search(()->actionCount[0]++))
+                    .withMinimizeBehavior(dev.liquidglass.api.GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN);
+                probeBar.onScroll(-0.25);
+                probeBar.onScroll(-0.25);
+                if (probeBar.minimized()) throw new AssertionError("Sub-threshold scroll minimized too early");
+                probeBar.onScroll(-0.25);
+                if (!probeBar.minimized()) throw new AssertionError("Accumulated scroll delta did not minimize");
+                // Hold trailing action while scrolling back to top: release must still fire action, then apply deferred expand.
+                var pressAct = new MouseButtonEvent(probeBar.getRight()-16,probeBar.getY()+16,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,0));
+                probeBar.onClick(pressAct,false);
+                probeBar.onScrollOffset(0,100);
+                if (!probeBar.minimized()) throw new AssertionError("Boundary scroll cancelled active press");
+                probeBar.onRelease(pressAct);
+                if (actionCount[0]!=1) throw new AssertionError("Trailing action was lost on boundary scroll");
+                if (probeBar.minimized()) throw new AssertionError("Deferred top-return expand did not apply on release");
+                // ON_SCROLL_UP: scroll up minimizes, scroll down or reaching bottom expands.
+                probeBar.setMinimizeBehavior(dev.liquidglass.api.GlassTabBar.MinimizeBehavior.ON_SCROLL_UP);
+                probeBar.onScroll(1.0);
+                if (!probeBar.minimized()) throw new AssertionError("ON_SCROLL_UP did not minimize on scroll up");
+                probeBar.onScrollOffset(100,100);
+                if (probeBar.minimized()) throw new AssertionError("ON_SCROLL_UP did not expand at bottom");
+
+                // Verify Glass.ellipsize never exceeds maxWidth even when "…" itself is wider than maxWidth.
+                var tiny = dev.liquidglass.api.Glass.ellipsize(uniform, net.minecraft.network.chat.Component.literal("ABCDEFG"), 1);
+                if (uniform.width(tiny)>1) throw new AssertionError("Glass.ellipsize exceeded maxWidth: "+uniform.width(tiny));
+
+                // Verify narrower font switch resets displayPos back to 0 when the full text now fits.
+                var narrowBox = new dev.liquidglass.api.GlassInput(0,0,74,net.minecraft.network.chat.Component.literal("hint"),s->{});
+                narrowBox.setValue("MMMMMMMMMM");
+                narrowBox.moveCursorToEnd(false);
+                if (((dev.liquidglass.mixin.EditBoxAccess)narrowBox).liquidglass$displayPos()<=0)
+                    throw new AssertionError("Expected initial overflow scroll in narrowBox");
+                narrowBox.setFont(uniform);
+                if (((dev.liquidglass.mixin.EditBoxAccess)narrowBox).liquidglass$displayPos()!=0)
+                    throw new AssertionError("Narrower font did not reset displayPos to 0");
+
+                // Verify leaving scroll boundary while holding clears stale deferred expand (30 -> 0 -> 30).
+                int[] staleActions = {0};
+                var staleBar = new dev.liquidglass.api.GlassTabBar(0,0,220,
+                    java.util.List.of(dev.liquidglass.api.GlassTabBar.Tab.label("A"),dev.liquidglass.api.GlassTabBar.Tab.label("B")),0,i->{})
+                    .withTrailingAction(dev.liquidglass.api.GlassTabBar.Action.search(()->staleActions[0]++))
+                    .withMinimizeBehavior(dev.liquidglass.api.GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN);
+                staleBar.onScrollOffset(0,100);
+                staleBar.onScrollOffset(5,100);
+                if (!staleBar.minimized()) throw new AssertionError("Small scroll down (0 -> 5 of 100) did not minimize immediately");
+                staleBar.onScrollOffset(30,100);
+                var pressStale = new MouseButtonEvent(staleBar.getRight()-16,staleBar.getY()+16,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,0));
+                staleBar.onClick(pressStale,false);
+                staleBar.onScrollOffset(0,100);
+                staleBar.onScrollOffset(30,100);
+                staleBar.onRelease(pressStale);
+                if (!staleBar.minimized()) throw new AssertionError("Stale deferred expand fired after leaving boundary");
+
+                // Verify losing focus while holding clears both pressed and pendingMinimized immediately (no intervening scroll/click).
+                int actionsBeforeBlur = staleActions[0];
+                staleBar.onClick(pressStale,false);
+                staleBar.onScrollOffset(0,100);
+                staleBar.setFocused(false);
+                staleBar.onRelease(pressStale);
+                if (staleActions[0] != actionsBeforeBlur) throw new AssertionError("Focus loss did not cancel active press");
+                if (!staleBar.minimized()) throw new AssertionError("Focus loss carried stale pendingMinimized into release");
+
+                // Verify short scrollable containers (maxScrollOffset < OFFSET_THRESHOLD) still minimize when scrolled.
+                var shortBar = new dev.liquidglass.api.GlassTabBar(0,0,220,
+                    java.util.List.of(dev.liquidglass.api.GlassTabBar.Tab.label("A"),dev.liquidglass.api.GlassTabBar.Tab.label("B")),0,i->{})
+                    .withMinimizeBehavior(dev.liquidglass.api.GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN);
+                shortBar.onScrollOffset(0,10);
+                shortBar.onScrollOffset(10,10);
+                if (!shortBar.minimized()) throw new AssertionError("Short scroll range (0 -> 10) did not minimize tab bar");
+
+                // Verify deferred scroll expand does NOT clobber an action that explicitly minimizes the bar on release.
+                var toggleBar = new dev.liquidglass.api.GlassTabBar(0,0,220,
+                    java.util.List.of(dev.liquidglass.api.GlassTabBar.Tab.label("A"),dev.liquidglass.api.GlassTabBar.Tab.label("B")),0,i->{})
+                    .withMinimizeBehavior(dev.liquidglass.api.GlassTabBar.MinimizeBehavior.ON_SCROLL_DOWN);
+                toggleBar.setTrailingAction(dev.liquidglass.api.GlassTabBar.Action.search(()->toggleBar.setMinimized(!toggleBar.minimized())));
+                var pressToggle = new MouseButtonEvent(toggleBar.getRight()-16,toggleBar.getY()+16,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,0));
+                toggleBar.onClick(pressToggle,false);
+                toggleBar.onScrollOffset(0,100);
+                toggleBar.onRelease(pressToggle);
+                if (!toggleBar.minimized()) throw new AssertionError("Deferred scroll expand clobbered action's setMinimized(true)");
+
+                // Enable uniform font briefly so a real rendered frame uses Glass.resourceFont end-to-end.
+                dev.liquidglass.api.Glass.setDefaultFont(uniform);
+                move(mc,320,40);
+            }
+            if (t==6) Shots.request="tabBarUniform";
+            if (t==10) dev.liquidglass.api.Glass.setDefaultFont(null);
+            if (t==16) Shots.request="tabBarClear";
+            if (t==22) {
+                drag=move(mc,bar.getX()+30,bar.getY()+16);
+                if (!screen.mouseClicked(drag,false)) throw new AssertionError("Tab bar press failed");
+            }
+            if (t==26) {
+                drag=move(mc,bar.getX()+140,bar.getY()+16);
+                screen.mouseDragged(drag,110,0);
+            }
+            if (t==32) Shots.request="tabBarDrag";
+            if (t==36) {
+                screen.mouseReleased(drag);
+                if (bar.selected()!=2) throw new AssertionError("Tab bar drag expected 2 got "+bar.selected());
+            }
+            if (t==42) {
+                screen.keyPressed(new KeyEvent(InputConstants.KEY_F7,0,0,false));
+                screen.keyPressed(new KeyEvent(InputConstants.KEY_F7,0,0,false));
+                move(mc,320,40);
+            }
+            if (t==50) Shots.request="tabBarDark";
+            if (t==56) {
+                drag=move(mc,bar.getRight()-16,bar.getY()+16);
+                screen.mouseClicked(drag,false);
+                screen.mouseReleased(drag);
+                if (!bar.minimized()) throw new AssertionError("Tab bar did not minimize");
+                move(mc,320,40);
+            }
+            if (t==70) Shots.request="tabBarCompact";
+            if (t==76) {
+                drag=move(mc,bar.getX()+14,bar.getY()+16);
+                screen.mouseClicked(drag,false);
+                screen.mouseReleased(drag);
+                if (bar.minimized()) throw new AssertionError("Tab bar did not expand");
+            }
+            if (t==82) {
+                bar.onScrollOffset(0,100);
+                bar.onScrollOffset(30,100);
+                if (!bar.minimized()) throw new AssertionError("onScrollOffset did not minimize");
+                bar.onScrollOffset(0,100);
+                if (bar.minimized()) throw new AssertionError("onScrollOffset did not expand at top");
+                screen.setFocused(bar);
+                bar.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT,InputConstants.KEYCODE_RIGHT,0,false));
+                if (bar.selected()!=3) throw new AssertionError("Tab bar keyboard next failed");
+                bar.keyPressed(new KeyEvent(InputConstants.KEY_LEFT,InputConstants.KEYCODE_LEFT,0,false));
+                if (bar.selected()!=2) throw new AssertionError("Tab bar keyboard prev failed");
+                screen.keyPressed(new KeyEvent(InputConstants.KEY_F7,0,0,false));
+            }
+            return;
+        }
+        tick -= 772;
         if (tick==480) mc.gui.setScreen(new dev.liquidglass.FusionScreen());
         if (tick>=480 && tick<520) move(mc,550,292);
         if (tick>520 && tick<=562) move(mc,265,180);

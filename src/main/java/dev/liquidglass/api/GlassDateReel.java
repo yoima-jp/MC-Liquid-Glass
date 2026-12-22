@@ -99,7 +99,7 @@ public final class GlassDateReel extends GlassButton {
                 gui.pose().pushMatrix();
                 gui.pose().translate(getX()+i*w+w/2f,mid+(float)d*12).scale(0.7f*scale,0.7f*scale);
                 int alpha = (int)(255*Math.max(0.2,1-Math.abs(d)*0.5));
-                Glass.centered(gui,Minecraft.getInstance().font,entry(i,j),0,-4,(alpha<<24)|(Glass.ink()&0xffffff));
+                Glass.centered(gui,font(),entry(i,j),0,-4,(alpha<<24)|(Glass.ink()&0xffffff));
                 gui.pose().popMatrix();
             }
         }

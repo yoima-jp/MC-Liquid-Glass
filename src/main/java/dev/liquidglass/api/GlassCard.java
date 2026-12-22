@@ -14,7 +14,7 @@ public class GlassCard extends GlassButton {
 
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
         background(gui);
-        content.draw(gui,getX(),getY(),width,height);
+        Glass.withFont(font(), () -> content.draw(gui,getX(),getY(),width,height));
         handleCursor(gui);
     }
     protected void background(GuiGraphicsExtractor gui) { Glass.card(gui,getX(),getY(),width,height,1,Math.min(height/2,13)); }

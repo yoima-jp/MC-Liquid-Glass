@@ -4,17 +4,26 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 
 /** Popup opened by a widget on any Minecraft screen. */
-public class GlassPopup extends Screen implements Glass.Styled {
+public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     @Override public GlassStyle glassStyle() {
         return parent instanceof Glass.Styled s ? s.glassStyle() : Glass.defaultStyle();
+    }
+
+    @Override public Font glassFont() {
+        if (anchor instanceof Glass.Fonted af && af.glassFont()!=null) return af.glassFont();
+        if (parent instanceof Glass.Fonted pf && pf.glassFont()!=null) return pf.glassFont();
+        return Glass.customDefaultFont();
     }
 
     public enum Kind { SELECT, DROPDOWN, MENU, POPOVER, DIALOG, SEARCH, ACCORDION }
@@ -22,6 +31,7 @@ public class GlassPopup extends Screen implements Glass.Styled {
     private final AbstractWidget anchor;
     private final Kind kind;
     private final List<String> items;
+    private final List<Component> itemComponents;
     private final IntConsumer action;
     private int x,y,w,h,first,highlight;
     private long start, closing;
@@ -80,20 +90,34 @@ public class GlassPopup extends Screen implements Glass.Styled {
     private boolean morphs() { return kind==Kind.POPOVER || kind==Kind.ACCORDION; }
     private boolean stretches() { return kind==Kind.SELECT || kind==Kind.DROPDOWN; }
     private String completion = "";
+    private Component completionComponent = Component.empty();
     private String category = "";
 
     public GlassPopup(Screen parent, AbstractWidget anchor, Kind kind, List<String> items, IntConsumer action) {
+        this(parent,anchor,kind,items.stream().<Component>map(Component::literal).toList(),action,true);
+    }
+
+    private GlassPopup(Screen parent, AbstractWidget anchor, Kind kind, List<Component> components, IntConsumer action, boolean internal) {
         super(anchor.getMessage());
         this.parent = parent;
         this.anchor = anchor;
         this.kind = kind;
-        this.items = List.copyOf(items);
+        this.itemComponents = List.copyOf(components);
+        this.items = this.itemComponents.stream().map(Component::getString).toList();
         this.action = action;
-        if (kind==Kind.ACCORDION) for (String item:items) faces.add(new AccordionFace(item));
+        if (kind==Kind.ACCORDION) for (Component item:this.itemComponents) faces.add(new AccordionFace(item));
+    }
+
+    public static GlassPopup ofComponents(Screen parent, AbstractWidget anchor, Kind kind, List<Component> items, IntConsumer action) {
+        return new GlassPopup(parent,anchor,kind,items,action,true);
     }
 
     public static GlassButton trigger(int x,int y,int width,Component label,Kind kind,List<String> items,IntConsumer action) {
         return trigger(x,y,width,label,kind,items,action,"");
+    }
+
+    public static GlassButton triggerComponents(int x,int y,int width,Component label,Kind kind,List<Component> items,IntConsumer action) {
+        return triggerComponents(x,y,width,label,kind,items,action,"");
     }
 
     public static GlassButton search(int x,int y,int width,Component label,String category,List<String> items,IntConsumer action) {
@@ -101,6 +125,11 @@ public class GlassPopup extends Screen implements Glass.Styled {
     }
 
     private static GlassButton trigger(int x,int y,int width,Component label,Kind kind,List<String> items,IntConsumer action,String category) {
+        return triggerComponents(x,y,width,label,kind,items.stream().<Component>map(Component::literal).toList(),action,category);
+    }
+
+    private static GlassButton triggerComponents(int x,int y,int width,Component label,Kind kind,List<Component> items,IntConsumer action,String category) {
+        final FontDescription initialTriggerFont = label.getStyle().getFont();
         return new GlassButton(x,y,width,kind==Kind.MENU || kind==Kind.POPOVER || kind==Kind.ACCORDION?24:20,label,()->{}) {
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
                 if (Minecraft.getInstance().gui.screen() instanceof GlassPopup p && p.anchor==this
@@ -111,9 +140,10 @@ public class GlassPopup extends Screen implements Glass.Styled {
                 }
                 var mc = Minecraft.getInstance();
                 if (mc.gui.screen() instanceof GlassPopup popup && popup.anchor==this) return;
+                var activeFont = font();
                 Glass.droplet(gui,getX(),getY()-2,getWidth(),24,0);
-                searchIcon(gui,getX()+11,getY()+10);
-                gui.text(mc.font,label,getX()+22,getY()+6,Glass.muted(0xff515867),false);
+                searchIcon(gui,activeFont,getX()+11,getY()+10);
+                gui.text(activeFont,label,getX()+22,getY()+6,Glass.muted(0xff515867),false);
                 handleCursor(gui);
             }
             @Override protected void contents(GuiGraphicsExtractor gui) {
@@ -121,14 +151,23 @@ public class GlassPopup extends Screen implements Glass.Styled {
                     super.contents(gui);
                     return;
                 }
-                var font = Minecraft.getInstance().font;
-                gui.text(font,font.plainSubstrByWidth(getMessage().getString(),getWidth()-30),getX()+10,getY()+6,Glass.ink());
+                var font = font();
+                gui.text(font,Language.getInstance().getVisualOrder(font.substrByWidth(getMessage(),getWidth()-30)),getX()+10,getY()+6,Glass.ink());
                 gui.centeredText(font,"⌄",getRight()-12,getY()+5,Glass.ink());
             }
             @Override protected void activate() {
                 var mc = Minecraft.getInstance();
-                var popup=new GlassPopup(mc.gui.screen(),this,kind,items,index->{
-                    if (kind==Kind.SELECT) setMessage(Component.literal(items.get(index)));
+                var popup=ofComponents(mc.gui.screen(),this,kind,items,index->{
+                    if (kind==Kind.SELECT) {
+                        var chosen = items.get(index);
+                        // Inherit only the initial trigger's explicit font when the chosen option leaves font default,
+                        // regardless of color/formatting on the option or previously selected options.
+                        if (FontDescription.DEFAULT.equals(chosen.getStyle().getFont())
+                                && !FontDescription.DEFAULT.equals(initialTriggerFont)) {
+                            chosen = chosen.copy().withStyle(s -> s.withFont(initialTriggerFont));
+                        }
+                        setMessage(chosen);
+                    }
                     action.accept(index);
                 });
                 popup.category=category;
@@ -137,8 +176,8 @@ public class GlassPopup extends Screen implements Glass.Styled {
         };
     }
 
-    private static void searchIcon(GuiGraphicsExtractor g,int x,int y) {
-        g.text(Minecraft.getInstance().font,"○",x-4,y-5,Glass.muted(0xff4b5261),false);
+    private static void searchIcon(GuiGraphicsExtractor g,Font font,int x,int y) {
+        g.text(font,"○",x-4,y-5,Glass.muted(0xff4b5261),false);
         for (int i=0;i<3;i++) g.fill(x+1+i,y+1+i,x+2+i,y+2+i,Glass.muted(0xff4b5261));
     }
 
@@ -197,18 +236,20 @@ public class GlassPopup extends Screen implements Glass.Styled {
             searchHeight.place(24);
             input = addRenderableWidget(new GlassInput(x+14,y+2,w-14,title,this::filter) {
                 @Override public void extractWidgetRenderState(GuiGraphicsExtractor gui) {
-                    searchIcon(gui,GlassPopup.this.x+11,getY()+4);
+                    var activeFont = Glass.font();
+                    searchIcon(gui,activeFont,GlassPopup.this.x+11,getY()+4);
                     boolean suggest=!completion.isEmpty() && getCursorPosition()==query.length();
-                    int end=getX()+font.width(query);
+                    int end=getX()+activeFont.width(query);
                     drawText(gui);
                     if (suggest && end<getRight()) {
                         gui.enableScissor(end,getY()-3,getRight(),getY()+12);
-                        Glass.pill(gui,end,getY()-2,font.width(completion),12,Glass.dark()?0x21ffffff:0x21000000);
-                        gui.text(font,completion,end,getY(),Glass.panelText(),false);
-                        if (!category.isEmpty()) gui.text(font," — "+category,end+font.width(completion),getY(),Glass.muted(0xff858585),false);
+                        int compW = activeFont.width(completionComponent);
+                        Glass.pill(gui,end,getY()-2,compW,12,Glass.dark()?0x21ffffff:0x21000000);
+                        gui.text(activeFont,completionComponent,end,getY(),Glass.panelText(),false);
+                        if (!category.isEmpty()) gui.text(activeFont," — "+category,end+compW,getY(),Glass.muted(0xff858585),false);
                         gui.disableScissor();
                     }
-                    if (!matches.isEmpty()) gui.text(font,"◆",getRight()+9,getY(),Glass.muted(0xff303544),false);
+                    if (!matches.isEmpty()) gui.text(activeFont,"◆",getRight()+9,getY(),Glass.muted(0xff303544),false);
                 }
 
                 @Override public void onClick(MouseButtonEvent event,boolean twice) {
@@ -240,8 +281,20 @@ public class GlassPopup extends Screen implements Glass.Styled {
     private void layout() {
         for (var child : List.copyOf(children())) if (child!=input) removeWidget(child);
         if (input!=null) {
-            String best = matches.isEmpty()?"":items.get(matches.get(highlight));
-            completion = best.regionMatches(true,0,query,0,query.length())?best.substring(query.length()):"";
+            if (matches.isEmpty()) {
+                completion = "";
+                completionComponent = Component.empty();
+            } else {
+                int bestIdx = matches.get(highlight);
+                String best = items.get(bestIdx);
+                if (best.regionMatches(true,0,query,0,query.length())) {
+                    completion = best.substring(query.length());
+                    completionComponent = suffixComponent(itemComponents.get(bestIdx), query.length());
+                } else {
+                    completion = "";
+                    completionComponent = Component.empty();
+                }
+            }
         }
         if (kind==Kind.DIALOG) {
             int bw = items.size()==2?(w-19)/2:w-14;
@@ -249,13 +302,14 @@ public class GlassPopup extends Screen implements Glass.Styled {
                 int index = i;
                 int left = x+7+(items.size()==2?i*(bw+5):0);
                 int top = y+37+(items.size()>2?(items.size()-1-i)*29:0);
-                var row = addRenderableWidget(new GlassButton(left,top,bw,24,Component.literal(items.get(i)),()->choose(index)) {
+                var row = addRenderableWidget(new GlassButton(left,top,bw,24,itemComponents.get(i),()->choose(index)) {
                     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
+                        var activeFont = font();
                         boolean solid = index==items.size()-1;
                         int alpha = Math.round(opacity*(solid?255:isHighlighted()?38:26));
                         int shrink = held?2:0;
                         Glass.pill(gui,getX()+shrink,getY(),getWidth()-2*shrink,24,(alpha<<24)|(solid?(Glass.dark()?0x0091ff:0x0088ff):Glass.panelInk()));
-                        gui.text(font,getMessage(),getX()+(getWidth()-font.width(getMessage()))/2,getY()+8,
+                        gui.text(activeFont,getMessage(),getX()+(getWidth()-activeFont.width(getMessage()))/2,getY()+8,
                             (Math.round(opacity*255)<<24)|(solid?0xffffff:Glass.panelInk()),false);
                         handleCursor(gui);
                     }
@@ -268,9 +322,9 @@ public class GlassPopup extends Screen implements Glass.Styled {
             for (int n=first;n<Math.min(matches.size(),first+rows());n++) {
                 int index=matches.get(n);
                 var face=faces.get(index);
-                var row=addRenderableWidget(new GlassButton(x+8,y+26,1,28,Component.literal(face.label),()->choose(index)) {
+                var row=addRenderableWidget(new GlassButton(x+8,y+26,1,28,face.label,()->choose(index)) {
                     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
-                        face.draw(gui,this);
+                        face.draw(gui,this,font());
                         handleCursor(gui);
                     }
                 });
@@ -286,17 +340,18 @@ public class GlassPopup extends Screen implements Glass.Styled {
             int order = n-first;
             String text = items.get(index);
             int rowWidth=w-2*padding();
-            var row = addRenderableWidget(new GlassButton(x+padding(),top,rowWidth,rowHeight,Component.literal(text),()->choose(index)) {
+            var row = addRenderableWidget(new GlassButton(x+padding(),top,rowWidth,rowHeight,itemComponents.get(index),()->choose(index)) {
                 @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
                     double visible = input!=null ? 1 : stretches() ?
                         opacity*GlassLens.smooth(0,0.22,listTime-order*0.06) : opacity;
                     if (visible<0.015) return;
                     int alpha = (int)Math.round(visible*255);
                     int rise = stretches()?(int)Math.round(4*(1-visible)):0;
+                    var activeFont = font();
                     if (kind==Kind.POPOVER) {
                         int shade=(int)(visible*(isHovered()?38:26));
                         Glass.pill(gui,getX(),getY(),getWidth(),20,(shade<<24)|Glass.panelInk());
-                        Glass.centered(gui,font,getMessage(),getX()+getWidth()/2,getY()+6,(alpha<<24)|Glass.panelInk());
+                        Glass.centered(gui,activeFont,getMessage(),getX()+getWidth()/2,getY()+6,(alpha<<24)|Glass.panelInk());
                         handleCursor(gui);
                         return;
                     }
@@ -310,11 +365,11 @@ public class GlassPopup extends Screen implements Glass.Styled {
                     if (kind==Kind.SELECT && anchor.getMessage().getString().equals(label.getString()))
                         label = label.copy().withStyle(net.minecraft.ChatFormatting.BOLD);
                     if (input!=null) {
-                        gui.text(font,"◆",getX()+9,getY()+6,Glass.panelText(),false);
-                        int right=getRight()-8-font.width(category);
-                        if (right>getX()+30+font.width(label)) gui.text(font,category,right,getY()+6,Glass.muted(0xff787878),false);
+                        gui.text(activeFont,"◆",getX()+9,getY()+6,Glass.panelText(),false);
+                        int right=getRight()-8-activeFont.width(category);
+                        if (right>getX()+30+activeFont.width(label)) gui.text(activeFont,category,right,getY()+6,Glass.muted(0xff787878),false);
                     }
-                    gui.text(font,label,getX()+(input==null?7:25),getY()+6+rise,
+                    gui.text(activeFont,label,getX()+(input==null?7:25),getY()+6+rise,
                         (alpha<<24)|(input==null?Glass.ink()&0xffffff:Glass.panelInk()),false);
                     handleCursor(gui);
                 }
@@ -342,26 +397,45 @@ public class GlassPopup extends Screen implements Glass.Styled {
         for (int i=0;i<children().size();i++) {
             var face=faces.get(matches.get(first+i));
             var row=(AbstractWidget)children().get(i);
+            Font rowFont = row instanceof GlassButton b ? b.font() : Glass.font();
             face.top=(float)top;
             row.setY(Math.round(face.top));
-            row.setWidth(Math.min(w-16,Math.round(face.width())));
+            row.setWidth(Math.min(w-16,Math.round(face.width(rowFont))));
             row.setHeight(Math.round(face.height()));
             top+=face.height()+6;
         }
     }
 
     private final class AccordionFace {
-        final String label, detail;
+        final Component label, detail;
         boolean open;
         long start, last;
         float top;
         double from, amount, elapsed, duration, factor=1;
         double heading=1, content, oldHeading, oldContent;
 
-        AccordionFace(String item) {
-            String[] parts=item.split("\\n",2);
-            label=parts[0];
-            detail=parts.length>1?parts[1]:label;
+        AccordionFace(Component item) {
+            // Walk in logical order (StyledContentConsumer) rather than visual order so RTL scripts are not double-reversed.
+            var first = Component.empty();
+            var second = Component.empty();
+            boolean[] split = {false};
+            item.visitWithoutResult((style, text) -> {
+                if (split[0]) {
+                    second.append(Component.literal(text).withStyle(style));
+                } else {
+                    int nl = text.indexOf('\n');
+                    if (nl >= 0) {
+                        if (nl > 0) first.append(Component.literal(text.substring(0, nl)).withStyle(style));
+                        if (nl + 1 < text.length()) second.append(Component.literal(text.substring(nl + 1)).withStyle(style));
+                        split[0] = true;
+                    } else {
+                        first.append(Component.literal(text).withStyle(style));
+                    }
+                }
+                return java.util.Optional.empty();
+            }, net.minecraft.network.chat.Style.EMPTY);
+            label = first;
+            detail = split[0] ? second : first;
         }
         void change(boolean value) {
             // Mirror head() in glass-accordion.tsx. Reversing an unfinished
@@ -398,14 +472,14 @@ public class GlassPopup extends Screen implements Glass.Styled {
         }
 
         float height() { return (float)(28+12*amount); }
-        float width() {
-            double closed=43+font.width(label)*0.72;
-            return (float)(closed+(28+font.width(detail)-closed)*amount);
+        float width(Font activeFont) {
+            double closed=43+activeFont.width(label)*0.72;
+            return (float)(closed+(28+activeFont.width(detail)-closed)*amount);
         }
 
-        void draw(GuiGraphicsExtractor gui,AbstractWidget row) {
+        void draw(GuiGraphicsExtractor gui,AbstractWidget row,Font activeFont) {
             int x=row.getX();
-            float wide=Math.min(w-16,width()), tall=height();
+            float wide=Math.min(w-16,width(activeFont)), tall=height();
             Glass.accordionCard(gui,x,top,wide,tall,opacity);
             gui.enableScissor(x,(int)Math.floor(top),x+(int)Math.ceil(wide),(int)Math.ceil(top+tall));
             var pose=gui.pose();
@@ -415,13 +489,13 @@ public class GlassPopup extends Screen implements Glass.Styled {
                 pose.translate(x,top+14).scale((float)(0.9+0.1*heading));
                 Glass.accordionPlus(gui,alpha);
                 pose.translate(27,-3.5f).scale(0.8f);
-                gui.text(font,label,0,0,(Math.round(alpha*255)<<24)|Glass.panelInk(),false);
+                gui.text(activeFont,label,0,0,(Math.round(alpha*255)<<24)|Glass.panelInk(),false);
                 pose.popMatrix();
             }
             if (content*opacity>0.015) {
                 pose.pushMatrix();
                 pose.translate(x+14,top+16+(float)(8*(1-content)));
-                gui.text(font,detail,0,0,((int)(content*opacity*255)<<24)|Glass.panelInk(),false);
+                gui.text(activeFont,detail,0,0,((int)(content*opacity*255)<<24)|Glass.panelInk(),false);
                 pose.popMatrix();
             }
             gui.disableScissor();
@@ -443,8 +517,25 @@ public class GlassPopup extends Screen implements Glass.Styled {
         }
     }
 
+    private static Component suffixComponent(Component source, int skipChars) {
+        var result = Component.empty();
+        int[] remaining = {skipChars};
+        source.visitWithoutResult((style, text) -> {
+            if (remaining[0] >= text.length()) {
+                remaining[0] -= text.length();
+            } else {
+                String slice = remaining[0] > 0 ? text.substring(remaining[0]) : text;
+                remaining[0] = 0;
+                if (!slice.isEmpty()) result.append(Component.literal(slice).withStyle(style));
+            }
+            return java.util.Optional.empty();
+        }, net.minecraft.network.chat.Style.EMPTY);
+        return result;
+    }
+
     @Override public void extractBackground(GuiGraphicsExtractor gui) {
-        extractBackgroundScreen(gui,parent);
+        // Keep the parent screen rendered with its own custom font (or none), without setting a synthetic custom override.
+        Glass.withScreenFont(parent, () -> extractBackgroundScreen(gui,parent));
         gui.nextStratum();
         if (kind==Kind.DIALOG) gui.fill(0,0,width,height,(int)(dialogOpacity()*77)<<24);
     }
@@ -463,7 +554,7 @@ public class GlassPopup extends Screen implements Glass.Styled {
         gui.pose().pushMatrix();
         gui.pose().translate(cx,cy).scale(scale,scale).translate(-cx,-cy);
         Glass.pane(gui,x,y,w,h,opacity,19);
-        gui.text(font,title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+11,y+13,
+        gui.text(Glass.font(),title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),x+11,y+13,
             (Math.round(opacity*255)<<24)|Glass.panelInk(),false);
         super.extractRenderState(gui);
         gui.pose().popMatrix();
@@ -477,7 +568,7 @@ public class GlassPopup extends Screen implements Glass.Styled {
         Glass.droplet(gui,x,y,w,visible,0);
         gui.enableScissor(x,y,x+w,y+visible);
         if (visible>25) gui.fill(x+8,y+24,x+w-8,y+25,Glass.dark()?0x18ffffff:0x18000000);
-        if (matches.isEmpty() && !query.isEmpty()) gui.text(font,"—",x+w/2-3,y+32,Glass.muted(0xff474b54),false);
+        if (matches.isEmpty() && !query.isEmpty()) gui.text(Glass.font(),"—",x+w/2-3,y+32,Glass.muted(0xff474b54),false);
         super.extractRenderState(gui);
         gui.disableScissor();
     }
@@ -591,8 +682,9 @@ public class GlassPopup extends Screen implements Glass.Styled {
             else Glass.popup(gui,anchor,mx,my,hw,hh,radius,recoil,bridge,p);
             if (anchor instanceof GlassButton button) button.contents(gui);
         } else panel(gui,mx,my,hw,hh,radius,frost);
+        var activeFont = Glass.font();
         if (away<0.99) {
-            Glass.centered(gui,font,title,(int)ax,(int)ay-4,((int)((1-away)*255)<<24)|(Glass.ink()&0xffffff));
+            Glass.centered(gui,activeFont,title,(int)ax,(int)ay-4,((int)((1-away)*255)<<24)|(Glass.ink()&0xffffff));
             Glass.soften(gui,(int)(ax-aw),(int)(ay-ah),(int)(2*aw),(int)(2*ah),1.5*away);
         }
         if (opacity<0.015 || hh<1) return;
@@ -601,7 +693,7 @@ public class GlassPopup extends Screen implements Glass.Styled {
         gui.enableScissor(left,top,right,bottom);
         gui.pose().pushMatrix();
         gui.pose().translate((float)cx,(float)(cy+ride)).scale((float)zoom).translate((float)-cx,(float)-cy);
-        if (morphs()) gui.text(font,title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
+        if (morphs()) gui.text(activeFont,title.copy().withStyle(net.minecraft.ChatFormatting.BOLD),
             x+10,y+10,(Math.round(opacity*255)<<24)|Glass.panelInk(),false);
         super.extractRenderState(gui);
         gui.pose().popMatrix();

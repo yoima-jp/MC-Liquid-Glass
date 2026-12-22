@@ -50,7 +50,7 @@ public class RangeSlider extends GlassButton {
 
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
         motion.draw(gui,this,isHighlighted(),held,value);
-        var font=Minecraft.getInstance().font;
+        var font=font();
         String number=Long.toString(Math.round(value*100));
         gui.text(font,label,getX()+2,getY()-1,Glass.ink(),false);
         gui.text(font,number,getRight()-2-font.width(number),getY()-1,Glass.ink(),false);

@@ -1,6 +1,6 @@
 package dev.liquidglass.api;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
@@ -10,7 +10,10 @@ public final class GlassSwap {
     private long changed;
 
     public void draw(GuiGraphicsExtractor gui,Component label,int center,int y) {
-        var font = Minecraft.getInstance().font;
+        draw(gui,Glass.font(),label,center,y);
+    }
+
+    public void draw(GuiGraphicsExtractor gui,Font font,Component label,int center,int y) {
         String text = label.getString();
         long now = System.nanoTime();
         if (!text.equals(previous)) {
@@ -22,16 +25,24 @@ public final class GlassSwap {
             Glass.centered(gui,font,label,center,y,Glass.ink());
             return;
         }
-        int x = center-font.width(text)/2;
-        for (int i=0;i<text.length();) {
-            int cp = text.codePointAt(i);
-            String letter = Character.toString(cp);
+        var glyphs = Glass.glyphs(label,font);
+        float totalWidth = 0;
+        for (var g : glyphs) totalWidth += g.advance();
+        float x = center-totalWidth*0.5f;
+        var pose = gui.pose();
+        for (int i=0;i<glyphs.size();i++) {
+            var g = glyphs.get(i);
             double t = Math.clamp((elapsed-10*i)/400,0,1);
             int alpha = (int)(255*GlassLens.easeOut(t));
-            if (alpha>3) gui.text(font,letter,x,y,(alpha<<24)|(Glass.ink()&0xffffff),false);
-            x += font.width(letter);
-            i += Character.charCount(cp);
+            if (alpha>3) {
+                pose.pushMatrix();
+                pose.translate(x,y);
+                gui.text(font,g.sequence(),0,0,(alpha<<24)|(Glass.ink()&0xffffff),false);
+                pose.popMatrix();
+            }
+            x += g.advance();
         }
-        Glass.softenLabel(gui,center-font.width(text)/2,y,font.width(text),5*(1-GlassLens.easeOut(elapsed/400)));
+        int rounded = Math.round(totalWidth);
+        Glass.softenLabel(gui,center-rounded/2,y,rounded,5*(1-GlassLens.easeOut(elapsed/400)));
     }
 }

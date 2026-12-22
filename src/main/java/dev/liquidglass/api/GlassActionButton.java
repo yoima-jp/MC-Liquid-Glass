@@ -67,30 +67,38 @@ public final class GlassActionButton extends GlassButton {
         double t = Math.clamp(drop.follow(separate?1:0,separate?5:13,separate?0.72:0.7),0,1.06);
         gui.pose().pushMatrix();
         motion.draw(gui,this,isHighlighted(),held,-11-t);
-        var font = Minecraft.getInstance().font;
-        String label = (switch(state) {
+        var font = font();
+        Component activeLabel = switch(state) {
             case READY -> getMessage();
             case WORKING -> pending;
             case SUCCESS -> success;
             case FAILED -> failed;
-        }).getString();
+        };
+        var glyphs = Glass.glyphs(activeLabel,font);
+        float totalWidth = 0;
+        for (var g : glyphs) totalWidth += g.advance();
         double elapsed = changed==0?10000:(now-changed)*1e-6;
         double slot = slot(now);
         // md: padding 20/36 CSS pixels, plus 29 between the label and the detached cap.
         int cx = getX()+width/2;
-        int left = cx-font.width(label)/2;
+        float left = cx-totalWidth*0.5f;
         var pose = gui.pose();
         pose.pushMatrix();
         pose.translate((float)(-4-7.25*slot),0);
-        int i=0;
-        for (int cp : label.codePoints().toArray()) {
-            String letter = Character.toString(cp);
-            double reveal = GlassLens.bezier((elapsed-10*i++)/250,0.23,1,0.32,1);
+        for (int i=0;i<glyphs.size();i++) {
+            var g = glyphs.get(i);
+            double reveal = GlassLens.bezier((elapsed-10*i)/250,0.23,1,0.32,1);
             int alpha = (int)Math.round(reveal*255);
-            if (alpha>3) gui.text(font,letter,left,getY()+6,(alpha<<24)|(Glass.ink()&0xffffff),false);
-            left+=font.width(letter);
+            if (alpha>3) {
+                pose.pushMatrix();
+                pose.translate(left,getY()+6);
+                gui.text(font,g.sequence(),0,0,(alpha<<24)|(Glass.ink()&0xffffff),false);
+                pose.popMatrix();
+            }
+            left+=g.advance();
         }
-        Glass.softenLabel(gui,cx-font.width(label)/2,getY()+6,font.width(label),
+        int rounded = Math.round(totalWidth);
+        Glass.softenLabel(gui,cx-rounded/2,getY()+6,rounded,
             5*(1-GlassLens.bezier(elapsed/250,0.23,1,0.32,1)));
         pose.popMatrix();
         double reveal = GlassLens.bezier(elapsed/250,0.23,1,0.32,1);

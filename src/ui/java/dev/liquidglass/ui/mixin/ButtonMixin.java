@@ -64,9 +64,14 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
         return this instanceof CustomGlassButton custom && custom.liquidglass$handlesOwnControl();
     }
 
-    @Inject(method = "extractDefaultLabel", at = @At("HEAD"))
-    private void liquidglass$markLabelDrawn(ActiveTextCollector collector, CallbackInfo ci) {
+    @WrapMethod(method = "extractDefaultLabel")
+    private void liquidglass$drawDefaultLabel(ActiveTextCollector collector, Operation<Void> original) {
         liquidglass$drewLabel = true;
+        if (liquidglass$standard) {
+            GlassUi.withVanillaGlassFont(() -> original.call(collector));
+        } else {
+            original.call(collector);
+        }
     }
 
     @WrapMethod(method = "extractWidgetRenderState")
@@ -80,7 +85,7 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
         // Only apply horizontal edge refraction to buttons that actually rendered an overflowing
         // text label (excludes icon-only buttons like Language / Accessibility / Recipe Book).
         if (liquidglass$standard && liquidglass$drewLabel && width > height + 8 && !getMessage().getString().isEmpty()) {
-            int textW = Minecraft.getInstance().font.width(getMessage());
+            int textW = GlassUi.font().width(getMessage());
             if (textW > width - 6) {
                 Glass.queueTextLens(liquidglass$motion.textLensQuad(1.0f));
             }

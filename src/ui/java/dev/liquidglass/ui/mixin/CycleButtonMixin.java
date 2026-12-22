@@ -90,10 +90,12 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
 
     @Unique
     private int liquidglass$tabsTrackWidth(List<T> list) {
-        var font = Minecraft.getInstance().font;
+        var font = GlassUi.font();
         int maxItemW = 0;
         for (T v : list) {
-            int w = (int) Math.ceil(font.width(valueStringifier.apply(v)) * (14.0 / 16.0));
+            // Measure with the exact same bold Component styling used by GlassTabsController.
+            Component styled = valueStringifier.apply(v).copy().withStyle(s -> s.withBold(true));
+            int w = (int) Math.ceil(font.width(styled) * (14.0 / 16.0));
             if (w > maxItemW) maxItemW = w;
         }
         int segMin = Math.max(24, maxItemW + 10);
@@ -296,9 +298,9 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
         List<T> list = values.getSelectedList();
         if (list == null || list.isEmpty()) return;
 
-        List<String> labels = new ArrayList<>(list.size());
+        List<Component> labels = new ArrayList<>(list.size());
         for (T item : list) {
-            labels.add(valueStringifier.apply(item).getString());
+            labels.add(valueStringifier.apply(item));
         }
         Component currentVal = valueStringifier.apply(value);
         Component fullMessage = getMessage();
@@ -310,7 +312,7 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
             }
         };
 
-        GlassPopup popup = new GlassPopup(parent, anchorProxy, GlassPopup.Kind.SELECT, labels, picked -> {
+        GlassPopup popup = GlassPopup.ofComponents(parent, anchorProxy, GlassPopup.Kind.SELECT, labels, picked -> {
             if (picked >= 0 && picked < list.size()) {
                 liquidglass$applyIndex(picked);
             }
@@ -323,15 +325,11 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
     @Unique
     private static void liquidglass$drawSelectLabel(GuiGraphicsExtractor gui, Component label,
                                                     int x, int y, int width, int height, boolean active) {
-        var font = Minecraft.getInstance().font;
+        var font = GlassUi.font();
         int color = active ? GlassUi.ink() : 0xffa0a0a0;
         int maxW = Math.max(8, width - 26);
-        String text = label.getString();
-        if (font.width(text) > maxW) {
-            text = font.plainSubstrByWidth(text, Math.max(4, maxW - font.width("…"))) + "…";
-        }
         int textY = y + (height - 8) / 2;
-        gui.text(font, text, x + 9, textY, color, false);
+        gui.text(font, Glass.ellipsize(font, label, maxW), x + 9, textY, color, false);
         gui.centeredText(font, "⌄", x + width - 11, textY - 2, color);
     }
 
@@ -382,20 +380,16 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
             }
 
             Glass.draw(gui, getX(), getY(), getWidth(), getHeight(), false, isHovered() || isFocused() ? 0.95f : 0.78f);
-            var font = Minecraft.getInstance().font;
+            var font = GlassUi.font();
             Component label = displayState == CycleButton.DisplayState.NAME_AND_VALUE && !name.getString().isEmpty()
                 ? name : getMessage();
             int switchH = Math.min(14, Math.max(10, height - 6));
             int switchW = Math.round(switchH * 137f / 60f);
             int maxLabelW = Math.max(8, width - switchW - 18);
-            String labelText = label.getString();
-            if (font.width(labelText) > maxLabelW) {
-                labelText = font.plainSubstrByWidth(labelText, Math.max(4, maxLabelW - font.width("…"))) + "…";
-            }
             int labelColor = !isActive() ? 0xffa0a0a0
                 : GlassUi.light() ? GlassUi.ink()
                 : isHighlighted() ? 0xffd2eeff : -1;
-            gui.text(font, labelText, getX() + 8, getY() + (height - 8) / 2, labelColor, false);
+            gui.text(font, Glass.ellipsize(font, label, maxLabelW), getX() + 8, getY() + (height - 8) / 2, labelColor, false);
 
             liquidglass$switchMotion.toggle(
                 gui,
@@ -420,22 +414,18 @@ abstract class CycleButtonMixin<T> extends AbstractCycleButton<T> implements Cus
             int trackW = liquidglass$tabsTrackWidth(list);
             if (trackW <= 0) return;
 
-            List<String> labels = new ArrayList<>(list.size());
+            List<Component> labels = new ArrayList<>(list.size());
             for (T item : list) {
-                labels.add(valueStringifier.apply(item).getString());
+                labels.add(valueStringifier.apply(item));
             }
             int selectedIndex = Math.max(0, list.indexOf(value));
             boolean fullWidth = trackW >= width;
             if (!fullWidth) {
                 Glass.draw(gui, getX(), getY(), getWidth(), getHeight(), false, isHovered() || isFocused() ? 0.92f : 0.78f);
-                var font = Minecraft.getInstance().font;
+                var font = GlassUi.font();
                 int maxLabelW = Math.max(8, width - trackW - 14);
-                String text = name.getString();
-                if (font.width(text) > maxLabelW) {
-                    text = font.plainSubstrByWidth(text, Math.max(4, maxLabelW - font.width("…"))) + "…";
-                }
                 int color = !isActive() ? 0xffa0a0a0 : GlassUi.ink();
-                gui.text(font, text, getX() + 8, getY() + (height - 8) / 2, color, false);
+                gui.text(font, Glass.ellipsize(font, name, maxLabelW), getX() + 8, getY() + (height - 8) / 2, color, false);
             }
             int trackX = liquidglass$tabsTrackX(trackW);
             int trackY = fullWidth ? getY() : getY() + 1;

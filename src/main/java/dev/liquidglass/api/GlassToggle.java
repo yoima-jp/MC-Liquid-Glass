@@ -52,7 +52,7 @@ public final class GlassToggle extends GlassButton {
         drag = 0;
     }
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
-        var font = Minecraft.getInstance().font;
+        var font = font();
         gui.text(font,getMessage(),getX()+3,getY()+6,Glass.light()?Glass.ink():isHighlighted()?0xffb8e2ff:-1,false);
         boolean box = style==Style.CHECKBOX;
         boolean moving = !box && held && Math.abs(drag)>=1.5;

@@ -33,7 +33,7 @@ public final class GlassButtonGroup extends GlassTabs {
             int x = getX()+i*w;
             if (isFocused() && i==selected) gui.fill(x+6,getBottom()-3,x+w-6,getBottom()-2,-1);
             if (i>0) gui.fill(x,getY()+4,x+1,getY()+height-4,Glass.light()?0x30000000:0x60ffffff);
-            Glass.centered(gui,Minecraft.getInstance().font,items.get(i),x+w/2,getY()+6,Glass.ink());
+            Glass.centered(gui,font(),items.get(i),x+w/2,getY()+6,Glass.ink());
         }
     }
 }

@@ -4,6 +4,8 @@ import dev.liquidglass.ui.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.liquidglass.api.Glass;
+import dev.liquidglass.api.GlassInput;
+import dev.liquidglass.mixin.EditBoxAccess;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -11,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -46,6 +49,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
     @Shadow public abstract void moveCursorToEnd(boolean select);
 
     @Unique private final GlassUi.Spring liquidglass$drop = new GlassUi.Spring();
+    @Unique private Font liquidglass$originalFont;
     @Unique private boolean liquidglass$recipeSearch;
     @Unique private int liquidglass$searchHighlight;
     @Unique private String liquidglass$lastQuery = "";
@@ -123,6 +127,33 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
     }
 
     @Unique
+    private void liquidglass$syncFont() {
+        if ((Object) this instanceof GlassInput) return;
+        var access = (EditBoxAccess) this;
+        if (liquidglass$originalFont == null) liquidglass$originalFont = access.liquidglass$font();
+        boolean glassBox = bordered || liquidglass$isSearch();
+        Font target = (glassBox && Glass.hasCustomFont()) ? GlassUi.font() : liquidglass$originalFont;
+        if (access.liquidglass$font() != target) {
+            access.liquidglass$setFont(target);
+            // Reset displayPos to 0 and iterate scrollTo until convergence (EditBoxScrollMixin prevents surrogate splits).
+            access.liquidglass$setDisplayPos(0);
+            int prev = 0;
+            int limit = value != null ? value.length() : 0;
+            for (int step = 0; step <= limit; step++) {
+                access.liquidglass$scrollTo(cursorPos);
+                int cur = access.liquidglass$displayPos();
+                if (cur == prev) break;
+                if (cur < prev) {
+                    access.liquidglass$setDisplayPos(prev);
+                    break;
+                }
+                prev = cur;
+            }
+            access.liquidglass$updateTextPosition();
+        }
+    }
+
+    @Unique
     private void liquidglass$refreshSuggestions() {
         String q = value == null ? "" : value;
         if (!q.equals(liquidglass$lastQuery)) {
@@ -156,6 +187,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "onClick", at = @At("HEAD"), cancellable = true)
     private void liquidglass$clickClearDroplet(MouseButtonEvent event, boolean doubleClick, CallbackInfo ci) {
+        liquidglass$syncFont();
         if (liquidglass$hasDropletClear() && value != null && !value.isEmpty() && event.isLeftMouse()) {
             int clearZone = Math.min(22, height + 2);
             if (event.x() >= getRight() - clearZone) {
@@ -167,8 +199,34 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
         }
     }
 
+    @Inject(method = "onDrag", at = @At("HEAD"))
+    private void liquidglass$syncFontOnDrag(MouseButtonEvent event, double dx, double dy, CallbackInfo ci) {
+        liquidglass$syncFont();
+    }
+
+    @Inject(method = "charTyped", at = @At("HEAD"))
+    private void liquidglass$syncFontOnChar(CharacterEvent event, CallbackInfoReturnable<Boolean> cir) {
+        liquidglass$syncFont();
+    }
+
+    @Inject(method = "insertText", at = @At("HEAD"))
+    private void liquidglass$syncFontOnInsert(String text, CallbackInfo ci) {
+        liquidglass$syncFont();
+    }
+
+    @Inject(method = "setValue", at = @At("HEAD"))
+    private void liquidglass$syncFontOnSetValue(String value, CallbackInfo ci) {
+        liquidglass$syncFont();
+    }
+
+    @Inject(method = "setBordered", at = @At("RETURN"))
+    private void liquidglass$syncFontOnBordered(boolean bordered, CallbackInfo ci) {
+        liquidglass$syncFont();
+    }
+
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void liquidglass$searchKeys(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        liquidglass$syncFont();
         if (!isActive() || !isFocused() || !liquidglass$isSearch()) return;
         liquidglass$refreshSuggestions();
 
@@ -179,9 +237,10 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
             return;
         }
 
-        if (!liquidglass$cached.completion().isEmpty() && cursorPos == value.length()
+        String completionText = liquidglass$cached.completion().getString();
+        if (!completionText.isEmpty() && cursorPos == value.length()
             && (event.key() == InputConstants.KEY_TAB || event.isRight())) {
-            liquidglass$acceptSuggestion(value + liquidglass$cached.completion());
+            liquidglass$acceptSuggestion(value + completionText);
             cir.setReturnValue(true);
             return;
         }
@@ -195,7 +254,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
             }
             if ((event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)
                 && liquidglass$searchHighlight >= 0 && liquidglass$searchHighlight < count) {
-                String picked = liquidglass$cached.matches().get(liquidglass$searchHighlight);
+                String picked = liquidglass$cached.matches().get(liquidglass$searchHighlight).getString();
                 if (!picked.equalsIgnoreCase(value)) {
                     liquidglass$acceptSuggestion(picked);
                     cir.setReturnValue(true);
@@ -214,7 +273,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
         if (liquidglass$hasInlineMagnifier()) {
             int iconColor = isFocused() ? GlassUi.ink() : GlassUi.muted(0xff515867);
-            GlassUi.searchIcon(gui, x + 11, y + height / 2, iconColor);
+            GlassUi.searchIcon(gui, font, x + 11, y + height / 2, iconColor);
         }
 
         if (gap > 0.2) {
@@ -232,6 +291,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
     private void liquidglass$borderlessSearchBackdrop(GuiGraphicsExtractor gui, CallbackInfo ci) {
+        liquidglass$syncFont();
         if (!isVisible() || bordered || !liquidglass$isSearch()) return;
         int bx = getX() - 3;
         int by = getY() - 3;
@@ -242,7 +302,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
         Glass.droplet(gui, bx, by, bw, bh, gap);
         if (liquidglass$hasInlineMagnifier()) {
             int iconColor = isFocused() ? GlassUi.ink() : GlassUi.muted(0xff515867);
-            GlassUi.searchIcon(gui, bx + 9, by + bh / 2, iconColor);
+            GlassUi.searchIcon(gui, font, bx + 9, by + bh / 2, iconColor);
         }
         if (gap > 0.2) {
             int alpha = (int) (255 * GlassUi.smooth(0.2, 0.8, gap));
@@ -262,9 +322,9 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
         }
         liquidglass$refreshSuggestions();
 
-        // Inline Tab/Right completion pill just like GlassPopup.Kind.SEARCH.
-        String completion = liquidglass$cached.completion();
-        if (!completion.isEmpty() && value != null && !value.isEmpty() && cursorPos == value.length()) {
+        // Inline Tab/Right completion pill just like GlassPopup.Kind.SEARCH, preserving Component styles/fonts.
+        Component completion = liquidglass$cached.completion();
+        if (!completion.getString().isEmpty() && value != null && !value.isEmpty() && cursorPos == value.length()) {
             int endX = textX + font.width(value);
             int maxRight = getRight() - (liquidglass$hasDropletClear() ? Math.min(24, height + 4) : 6);
             if (endX + 4 < maxRight) {
@@ -278,7 +338,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
 
         // Show dropdown only while actively typing and when there's a useful suggestion different from exact match.
         boolean exactSingle = liquidglass$cached.matches().size() == 1
-            && value != null && liquidglass$cached.matches().getFirst().equalsIgnoreCase(value.trim());
+            && value != null && liquidglass$cached.matches().getFirst().getString().equalsIgnoreCase(value.trim());
         if (!liquidglass$suppressDropdown && !liquidglass$cached.matches().isEmpty() && !exactSingle) {
             SearchDropdownOverlay.update((EditBox) (Object) this,
                 liquidglass$cached.matches(), liquidglass$cached.category(), liquidglass$searchHighlight);
