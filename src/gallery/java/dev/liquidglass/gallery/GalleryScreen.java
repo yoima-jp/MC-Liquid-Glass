@@ -167,21 +167,24 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             @Override protected void background(GuiGraphicsExtractor g) { Glass.layer(g,getX(),getY(),getWidth(),getHeight()); }
         });
         popup("Popup","表示",GlassPopup.Kind.DROPDOWN,"A","B","C");
-        cell("Nested menu",GlassPopup.menuTrigger(0,0,w,text("メニュー（展開）"),List.of(
-            GlassMenuItem.action("ライブラリに保存",()->tell("ライブラリに保存")).withIcon(menuIcon(
-                ".##...##.","#..#.#..#","#...#...#","#.......#",".#.....#.","..#...#..","...#.#...","....#....")),
-            GlassMenuItem.submenu("プレイリストに追加",List.of(
-                GlassMenuItem.action("SOS",()->tell("SOS")),
-                GlassMenuItem.action("Currents",()->tell("Currents")),
-                GlassMenuItem.action("Short n' Sweet",()->tell("Short n' Sweet"))
-            )).withIcon(menuIcon("#..######",".........","#..######",".........","#..######")),
-            GlassMenuItem.action("共有",()->tell("共有")).withIcon(menuIcon(
-                ".....##.","....#..#","...#.##.",".##.....","#..#....",".##.#...",".....##.","....#..#",".....##.")),
-            GlassMenuItem.action("ダウンロード",()->tell("ダウンロード")).withIcon(menuIcon(
-                "....#....","....#....","....#....","..#.#.#..","...###...","#...#...#","#.......#",".#######.")),
+        var gameModes = List.of(
+            GlassMenuItem.action("サバイバル",()->tell("サバイバル")).withChecked(true),
+            GlassMenuItem.action("クリエイティブ",()->tell("クリエイティブ")),
+            GlassMenuItem.action("スペクテイター",()->tell("スペクテイター")));
+        var difficulties = List.of(
+            GlassMenuItem.action("ピースフル",()->tell("ピースフル")),
+            GlassMenuItem.action("イージー",()->tell("イージー")),
+            GlassMenuItem.action("ノーマル",()->tell("ノーマル")).withChecked(true),
+            GlassMenuItem.action("ハード",()->tell("ハード")));
+        var worldMenu = List.of(
+            GlassMenuItem.action("ワールドを開く",()->tell("ワールドを開く")).withIcon(menuIcon("..#####..",".#.....#.","#.......#","#.......#","#########","#.......#","#.......#")),
+            GlassMenuItem.submenu("ゲームモード",gameModes).withIcon(menuIcon("...#...","..###..",".#####.","#######","..###..","..###..","..###..")),
+            GlassMenuItem.submenu("難易度",difficulties).withIcon(menuIcon("..#####..",".#.....#.","#..###..#","#...#...#","#..###..#",".#.....#.","..#####..")),
+            GlassMenuItem.action("バックアップ",()->tell("バックアップ")).withIcon(menuIcon("..#####..",".#.....#.","#..###..#","#..#.#..#","#..###..#","#.......#","#########")),
             GlassMenuItem.separator(),
-            GlassMenuItem.action("削除",()->tell("削除")).withIcon(menuIcon(
-                "..#####..","#########",".#.....#.",".#.#.#.#.",".#.#.#.#.",".#.#.#.#.",".#.....#.","..#####..")).withDestructive(true))));
+            GlassMenuItem.action("削除",()->tell("削除")).withIcon(menuIcon("..#####..","#########",".#.....#.",".#.#.#.#.",".#.#.#.#.",".#.#.#.#.",".#.....#.","..#####..")).withDestructive(true));
+        cell("Menu (Side)",GlassPopup.menuTrigger(0,0,w,text("メニュー（横）"),worldMenu,GlassPopup.SubmenuStyle.SIDE));
+        cell("Menu (Inline)",GlassPopup.menuTrigger(0,0,w,text("メニュー（重ね）"),worldMenu,GlassPopup.SubmenuStyle.INLINE));
         var tabs = List.of(
             GlassTabBar.Tab.of(text("Home"),pixelIcon("...#...","..###..",".#####.","#######",".##.##.",".##.##.",".##.##.")),
             GlassTabBar.Tab.of(text("Explore"),pixelIcon("..###..",".#...#.","#....##","#..##.#","###...#",".#...#.","..###..")),

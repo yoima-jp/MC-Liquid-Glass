@@ -149,6 +149,8 @@ private void onContentScroll(double scrollOffset, double maxScrollOffset) {
 | カード、バッジ、カルーセル、通知 | GlassCard、GlassBadge、GlassCarousel、GlassToast |
 | レイヤー、レンズ、文字の切り替え、展開 | Glass、GlassLens、GlassSwap、GlassReveal |
 
+階層メニューは `GlassPopup.SubmenuStyle.SIDE`（横展開、既定）または `GlassPopup.SubmenuStyle.INLINE`（重ね展開）を `menuTrigger` / `openMenu` に渡して選べます。
+
 ## 描画
 - [地図での屈折比較](comparison/map-refraction.png) は上から背景、macOS の Clear、Minecraft の通常、強です。背景は検証時の `mapNormal-background.png` を左上 (0, 52) から 800 × 440 px 切り出し、下記の測定アプリに画像パスを渡して表示しました。Minecraft 側はボタンのラベルを除いた画像です。
 - [同じ格子での屈折比較](comparison/macos-refraction.png) は上から macOS の Clear、変更前の Minecraft、変更後の Minecraft です。各画像を 2 倍に拡大しています。
