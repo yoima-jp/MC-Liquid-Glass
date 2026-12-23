@@ -31,7 +31,8 @@ public final class Shots {
             case "action" -> 3900;
             case "actionFail" -> 2000;
             case "menuOpen" -> 1100;
-            case "galleryMenuSide","galleryMenuInline" -> 3600;
+            case "galleryMenuSide" -> 4600;
+            case "galleryMenuInline" -> 3600;
             case "counter","badge","swap","reveal","dropdown","dropdownClose","selectClose","popoverClose" -> 1000;
             case "menuClose" -> 850;
             case "gather" -> 1550;

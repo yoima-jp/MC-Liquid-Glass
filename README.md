@@ -151,6 +151,8 @@ private void onContentScroll(double scrollOffset, double maxScrollOffset) {
 
 階層メニューは `GlassPopup.SubmenuStyle.SIDE`（横展開、既定）または `GlassPopup.SubmenuStyle.INLINE`（重ね展開）を `menuTrigger` / `openMenu` に渡して選べます。
 
+`SIDE` のサブメニューは行にカーソルを合わせると開き、クリックすると待たずに開きます。開いたサブメニューへ斜めに移動する間は、途中で別の行に触れても閉じません。閉じるには別の選択可能な行にカーソルを合わせるか、Esc、←、パネル外のクリックを使います。クリックだけで開閉したい場合は `GlassPopup.openMenu(...).withHoverSubmenus(false)` を指定します。`INLINE` はホバーでは開かず、クリックまたはキーボードで開閉します。
+
 ## 描画
 - [地図での屈折比較](comparison/map-refraction.png) は上から背景、macOS の Clear、Minecraft の通常、強です。背景は検証時の `mapNormal-background.png` を左上 (0, 52) から 800 × 440 px 切り出し、下記の測定アプリに画像パスを渡して表示しました。Minecraft 側はボタンのラベルを除いた画像です。
 - [同じ格子での屈折比較](comparison/macos-refraction.png) は上から macOS の Clear、変更前の Minecraft、変更後の Minecraft です。各画像を 2 倍に拡大しています。

@@ -29,7 +29,10 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     public enum Kind { SELECT, DROPDOWN, MENU, POPOVER, DIALOG, SEARCH, ACCORDION }
     public enum SubmenuStyle {
-        /** Opens submenus beside the parent row as a separate glass card (matches upstream glass-menu.tsx). */
+        /**
+         * Opens submenus beside the parent row as a separate glass card (matches upstream glass-menu.tsx).
+         * Hovering a row opens its submenu, see {@link GlassPopup#withHoverSubmenus}.
+         */
         SIDE,
         /** Opens submenus as a layered sheet overlapping the parent menu (iOS 26 style). */
         INLINE
@@ -49,6 +52,23 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private MenuLayer pressedLayer;
     private int pressedRow = -1;
     private boolean pressedHeader, pressedParentPop;
+    // SIDE hover. Long enough to pass over a row without opening it, short enough to feel immediate.
+    private static final long HOVER_DELAY_NANOS = 90_000_000L;
+    // A pointer resting this long inside the safe triangle has chosen the row under it, not the submenu.
+    private static final long AIM_TIMEOUT_NANOS = 280_000_000L;
+    private boolean hoverSubmenus = true;
+    // NaN until the mouse is used, and again after each key, so a pointer left lying on a row cannot undo keyboard
+    // navigation. NaN fails every bounds check, but stepSideHover still has to skip it: it would clear the highlight.
+    private double pointerX = Double.NaN, pointerY = Double.NaN;
+    private MenuLayer hoverLayer;
+    private int hoverRow;
+    private long hoverSince;
+    // Safe triangle from the point where the pointer left the parent row to the facing edge of its submenu.
+    // One is enough at any depth: the pointer can only be leaving one parent row at a time.
+    private boolean aimActive;
+    private int aimDepth;
+    private double aimX, aimY;
+    private long aimLastMoveNanos;
     private static final class MenuLayer {
         final List<GlassMenuItem> entries;
         final GlassMenuItem headerItem;
@@ -204,6 +224,12 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         return popup;
     }
 
+    /** Whether hovering a row opens its submenu (default). SIDE only: INLINE submenus always need a click. */
+    public GlassPopup withHoverSubmenus(boolean enabled) {
+        hoverSubmenus = enabled;
+        return this;
+    }
+
     private int entryHeight(GlassMenuItem item) { return item.isSeparator() ? MENU_SEP_H : MENU_ROW_H; }
 
     private int menuHeight(MenuLayer layer) {
@@ -267,6 +293,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         int d = menuStack.size() - 1;
         while (d > 0 && menuStack.get(d).closingSub) d--;
         return d;
+    }
+
+    /** The submenu opened from this layer, unless it is already retracting. */
+    private MenuLayer openChild(int depth) {
+        return depth + 1 < menuStack.size() && !menuStack.get(depth + 1).closingSub ? menuStack.get(depth + 1) : null;
     }
 
     private int menuLayerAt(double mx, double my) {
@@ -341,9 +372,10 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         MenuLayer layer = menuStack.get(depth);
         if (!selectable(layer, index)) return;
         GlassMenuItem item = layer.entries.get(index);
-        boolean toggleOff = item.isSubmenu() && depth + 1 < menuStack.size()
-            && !menuStack.get(depth + 1).closingSub && menuStack.get(depth + 1).parentRowIndex == index;
-        if (toggleOff) {
+        MenuLayer open = openChild(depth);
+        if (item.isSubmenu() && open != null && open.parentRowIndex == index) {
+            // Hover has usually opened the submenu just before a habitual click lands. Toggling would close it again.
+            if (!keyboard && submenuStyle == SubmenuStyle.SIDE && hoverSubmenus) return;
             closeSubmenus(depth + 1, keyboard);
             return;
         }
@@ -368,6 +400,92 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         }
         pendingAction = item.onSelect();
         onClose();
+    }
+
+    private void clearSideHover() {
+        aimActive = false;
+        hoverLayer = null;
+        pointerX = pointerY = Double.NaN;
+    }
+
+    /** Runs every frame as well: both the hover delay and the triangle timeout have to expire under a still pointer. */
+    private void stepSideHover(long now) {
+        if (submenuStyle != SubmenuStyle.SIDE || closing != 0 || Double.isNaN(pointerX)
+            || minecraft.getLastInputType().isKeyboard()) return;
+        updateSideHover(now, false);
+    }
+
+    private void updateSideHover(long now, boolean moved) {
+        int over = menuLayerAt(pointerX, pointerY);
+        int row = over < 0 ? -1 : menuRowAt(menuStack.get(over), pointerX, pointerY);
+        boolean aiming = hoverSubmenus && updateAim(over, row, now, moved);
+        for (int d = 0; d < menuStack.size(); d++) {
+            MenuLayer layer = menuStack.get(d), child = openChild(d);
+            if (child != null && (d != over || aiming)) layer.highlight = child.parentRowIndex;
+            else if (d == over) layer.highlight = selectable(layer, row) ? row : -1;
+            else if (d > over) layer.highlight = -1;
+        }
+        if (!hoverSubmenus) return;
+        MenuLayer layer = aiming || over < 0 ? null : menuStack.get(over);
+        boolean changes = false, submenu = false;
+        if (layer != null && selectable(layer, row)) {
+            MenuLayer child = openChild(over);
+            submenu = layer.entries.get(row).isSubmenu();
+            changes = submenu ? child == null || child.parentRowIndex != row : child != null;
+        }
+        // Leaving the panels changes nothing, so the pointer may also take a detour around them into the submenu.
+        if (!changes) {
+            hoverLayer = null;
+            return;
+        }
+        if (hoverLayer != layer || hoverRow != row) {
+            hoverLayer = layer;
+            hoverRow = row;
+            hoverSince = now;
+            return;
+        }
+        if (now - hoverSince < HOVER_DELAY_NANOS) return;
+        hoverLayer = null;
+        if (submenu) {
+            activateMenu(over, row, false);
+            // Arm the triangle now: the next mouse event may already be off the row.
+            updateAim(over, row, now, false);
+        } else closeSubmenus(over + 1, false);
+    }
+
+    /** Returns whether the open submenu is kept because the pointer is on its parent row or heading for it. */
+    private boolean updateAim(int over, int row, long now, boolean moved) {
+        MenuLayer child = over < 0 ? null : openChild(over);
+        if (child != null && row == child.parentRowIndex) {
+            aimActive = true;
+            aimDepth = over;
+            // Slightly behind the pointer, or the triangle would have no width where the pointer leaves the row.
+            aimX = pointerX + (child.openedLeft ? 4 : -4);
+            aimY = pointerY;
+            aimLastMoveNanos = now;
+            return true;
+        }
+        // Reaching the submenu, or falling back to a shallower layer, ends the journey.
+        child = aimActive && (over < 0 || over == aimDepth) ? openChild(aimDepth) : null;
+        if (moved) aimLastMoveNanos = now;
+        // The apex stays where the pointer left the row. Moving it along would narrow the triangle to nothing.
+        aimActive = child != null && now - aimLastMoveNanos < AIM_TIMEOUT_NANOS
+            && inSafeTriangle(pointerX, pointerY, aimX, aimY, child);
+        return aimActive;
+    }
+
+    private static boolean inSafeTriangle(double mx, double my, double ax, double ay, MenuLayer child) {
+        double edgeX = child.openedLeft ? child.x + child.w : child.x;
+        double yTop = child.y - 6, yBot = child.y + child.h + 6;
+        double ab = cross(ax, ay, edgeX, yTop, mx, my);
+        double bc = cross(edgeX, yTop, edgeX, yBot, mx, my);
+        double ca = cross(edgeX, yBot, ax, ay, mx, my);
+        // Either winding: the triangle is mirrored when the submenu opens to the left.
+        return ab >= 0 && bc >= 0 && ca >= 0 || ab <= 0 && bc <= 0 && ca <= 0;
+    }
+
+    private static double cross(double x0, double y0, double x1, double y1, double px, double py) {
+        return (x1 - x0) * (py - y0) - (y1 - y0) * (px - x0);
     }
 
     private void clearMenuPress() {
@@ -406,7 +524,15 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         } else if (menuStack.get(d) == pressed) {
             if (header) {
                 if (overHeader(pressed, mx, my)) popSubmenu(false);
-            } else if (menuRowAt(pressed, mx, my) == row) activateMenu(d, row, false);
+            } else if (menuRowAt(pressed, mx, my) == row) {
+                activateMenu(d, row, false);
+                if (submenuStyle == SubmenuStyle.SIDE && hoverSubmenus) {
+                    pointerX = mx;
+                    pointerY = my;
+                    hoverLayer = null;
+                    updateAim(d, row, System.nanoTime(), false);
+                }
+            }
         }
     }
 
@@ -1197,6 +1323,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             lastStep = now;
             boolean opening = closing == 0;
             for (int d = 0; d < menuStack.size(); d++) layoutMenu(menuStack.get(d), d);
+            stepSideHover(now);
             MenuLayer root = menuStack.getFirst();
             double ax = anchor.getX() + anchor.getWidth() / 2.0, ay = anchor.getY() + anchor.getHeight() / 2.0;
             double aw = anchor.getWidth() / 2.0, ah = anchor.getHeight() / 2.0;
@@ -1329,17 +1456,13 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     @Override public void mouseMoved(double mx,double my) {
         if (menuItems != null && submenuStyle == SubmenuStyle.SIDE) {
-            int hovered = menuLayerAt(mx, my);
-            for (int d = 0; d < menuStack.size(); d++) {
-                MenuLayer layer = menuStack.get(d);
-                layer.headerHovered = false;
-                if (d == hovered) {
-                    int row = menuRowAt(layer, mx, my);
-                    layer.highlight = selectable(layer, row) ? row : -1;
-                } else if (d + 1 < menuStack.size() && !menuStack.get(d + 1).closingSub) {
-                    layer.highlight = menuStack.get(d + 1).parentRowIndex;
-                } else if (d > hovered) layer.highlight = -1;
-            }
+            // After a key Minecraft hides the cursor until the mouse has moved 7 units, and only then reports mouse
+            // input. Smaller jitter must not take the highlight away from the keyboard.
+            if (closing != 0 || minecraft.getLastInputType().isKeyboard()) return;
+            boolean moved = mx != pointerX || my != pointerY;
+            pointerX = mx;
+            pointerY = my;
+            updateSideHover(System.nanoTime(), moved);
             return;
         }
         if (menuItems != null) {
@@ -1366,6 +1489,9 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
         if (closing!=0) return true;
         if (menuItems != null) {
+            // A menu can open under a resting pointer, so a click may come before any mouseMoved.
+            pointerX = e.x();
+            pointerY = e.y();
             // Any button outside dismisses, as with the other popups. Inside, only the left button can activate.
             if (menuLayerAt(e.x(), e.y()) < 0) onClose();
             else if (e.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) pressMenu(e.x(), e.y());
@@ -1432,6 +1558,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     private void menuKey(KeyEvent e) {
+        clearSideHover();
         int depth = activeDepth();
         MenuLayer l = menuStack.get(depth);
         boolean tab = e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_TAB;
