@@ -145,6 +145,7 @@ private void onContentScroll(double scrollOffset, double maxScrollOffset) {
 | スライダー、スライド確定、スイッチ、チェック | RangeSlider、SlideToConfirm、GlassToggle の SWITCH と CHECKBOX |
 | 入力、日時、数値 | GlassInput、GlassDateReel、GlassCounter |
 | 選択、ドロップダウン、メニュー、ポップオーバー、ダイアログ、検索、アコーディオン | GlassPopup.trigger の Kind で指定 |
+| アイコン、区切り、破壊的操作、階層メニュー | GlassMenuItem と GlassPopup.menuTrigger / GlassPopup.openMenu |
 | カード、バッジ、カルーセル、通知 | GlassCard、GlassBadge、GlassCarousel、GlassToast |
 | レイヤー、レンズ、文字の切り替え、展開 | Glass、GlassLens、GlassSwap、GlassReveal |
 

@@ -167,6 +167,21 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
             @Override protected void background(GuiGraphicsExtractor g) { Glass.layer(g,getX(),getY(),getWidth(),getHeight()); }
         });
         popup("Popup","表示",GlassPopup.Kind.DROPDOWN,"A","B","C");
+        cell("Nested menu",GlassPopup.menuTrigger(0,0,w,text("メニュー（展開）"),List.of(
+            GlassMenuItem.action("ライブラリに保存",()->tell("ライブラリに保存")).withIcon(menuIcon(
+                ".##...##.","#..#.#..#","#...#...#","#.......#",".#.....#.","..#...#..","...#.#...","....#....")),
+            GlassMenuItem.submenu("プレイリストに追加",List.of(
+                GlassMenuItem.action("SOS",()->tell("SOS")),
+                GlassMenuItem.action("Currents",()->tell("Currents")),
+                GlassMenuItem.action("Short n' Sweet",()->tell("Short n' Sweet"))
+            )).withIcon(menuIcon("#..######",".........","#..######",".........","#..######")),
+            GlassMenuItem.action("共有",()->tell("共有")).withIcon(menuIcon(
+                ".....##.","....#..#","...#.##.",".##.....","#..#....",".##.#...",".....##.","....#..#",".....##.")),
+            GlassMenuItem.action("ダウンロード",()->tell("ダウンロード")).withIcon(menuIcon(
+                "....#....","....#....","....#....","..#.#.#..","...###...","#...#...#","#.......#",".#######.")),
+            GlassMenuItem.separator(),
+            GlassMenuItem.action("削除",()->tell("削除")).withIcon(menuIcon(
+                "..#####..","#########",".#.....#.",".#.#.#.#.",".#.#.#.#.",".#.#.#.#.",".#.....#.","..#####..")).withDestructive(true))));
         var tabs = List.of(
             GlassTabBar.Tab.of(text("Home"),pixelIcon("...#...","..###..",".#####.","#######",".##.##.",".##.##.",".##.##.")),
             GlassTabBar.Tab.of(text("Explore"),pixelIcon("..###..",".#...#.","#....##","#..##.#","###...#",".#...#.","..###..")),
@@ -187,6 +202,24 @@ public final class GalleryScreen extends Screen implements Glass.LightBackground
         updateMaxScroll();
         scroll(0);
         tabBar.onScrollOffset(scroll,maxScroll);
+    }
+
+    private static GlassMenuItem.Icon menuIcon(String... rows) {
+        return (g,x,y,color)->{
+            var pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(x-rows[0].length()/2f,y-rows.length/2f);
+            for (int row=0;row<rows.length;row++) {
+                String pixels = rows[row];
+                for (int start=pixels.indexOf('#');start>=0;) {
+                    int end = start+1;
+                    while (end<pixels.length() && pixels.charAt(end)=='#') end++;
+                    g.fill(start,row,end,row+1,color);
+                    start = pixels.indexOf('#',end);
+                }
+            }
+            pose.popMatrix();
+        };
     }
 
     private static GlassTabBar.Icon pixelIcon(String... rows) {

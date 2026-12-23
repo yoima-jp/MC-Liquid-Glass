@@ -366,8 +366,62 @@ abstract class MenuDriver {
             }
             case 808 -> {
                 mc.gui.screen().onClose();
-                mc.stop();
             }
+            case 810 -> {
+                var parent=mc.gui.screen();
+                dev.liquidglass.api.Glass.setDefaultFont(dev.liquidglass.api.Glass.resourceFont(
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath("liquidglass_ui","apple_sans")));
+                var anchor=new dev.liquidglass.api.GlassButton(mc.getWindow().getGuiScaledWidth()/2-70,42,140,24,
+                    net.minecraft.network.chat.Component.literal("メニュー（展開）"),()->{});
+                java.util.function.Function<String[], dev.liquidglass.api.GlassMenuItem.Icon> icon = rows -> (g,ix,iy,color) -> {
+                    var pose = g.pose();
+                    pose.pushMatrix();
+                    pose.translate(ix - rows[0].length() / 2f, iy - rows.length / 2f);
+                    for (int row = 0; row < rows.length; row++) {
+                        String p = rows[row];
+                        for (int s = p.indexOf('#'); s >= 0;) {
+                            int e = s + 1;
+                            while (e < p.length() && p.charAt(e) == '#') e++;
+                            g.fill(s, row, e, row + 1, color);
+                            s = p.indexOf('#', e);
+                        }
+                    }
+                    pose.popMatrix();
+                };
+                var children=java.util.List.of(
+                    dev.liquidglass.api.GlassMenuItem.action("SOS",()->{}),
+                    dev.liquidglass.api.GlassMenuItem.action("Currents",()->{}),
+                    dev.liquidglass.api.GlassMenuItem.action("Short n' Sweet",()->{}));
+                var entries=java.util.List.of(
+                    dev.liquidglass.api.GlassMenuItem.action("ライブラリに保存",()->{}).withIcon(icon.apply(new String[]{
+                        ".##...##.","#..#.#..#","#...#...#","#.......#",".#.....#.","..#...#..","...#.#...","....#...."})),
+                    dev.liquidglass.api.GlassMenuItem.submenu("プレイリストに追加",children).withIcon(icon.apply(new String[]{
+                        "#..######",".........","#..######",".........","#..######"})),
+                    dev.liquidglass.api.GlassMenuItem.action("共有",()->{}).withIcon(icon.apply(new String[]{
+                        ".....##.","....#..#","...#.##.",".##.....","#..#....",".##.#...",".....##.","....#..#",".....##."})),
+                    dev.liquidglass.api.GlassMenuItem.action("ダウンロード",()->{}).withIcon(icon.apply(new String[]{
+                        "....#....","....#....","....#....","..#.#.#..","...###...","#...#...#","#.......#",".#######."})),
+                    dev.liquidglass.api.GlassMenuItem.separator(),
+                    dev.liquidglass.api.GlassMenuItem.action("削除",()->{}).withIcon(icon.apply(new String[]{
+                        "..#####..","#########",".#.....#.",".#.#.#.#.",".#.#.#.#.",".#.#.#.#.",".#.....#.","..#####.."})).withDestructive(true));
+                dev.liquidglass.api.GlassPopup.openMenu(parent,anchor,entries);
+            }
+            case 842 -> Shots.request="nestedMenuRoot";
+            case 843 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                popup.mouseClicked(move(mc,mc.getWindow().getGuiScaledWidth()/2,42+24+4+5+20+10),false);
+            }
+            case 858 -> Shots.request="nestedMenuSub";
+            case 859 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                popup.mouseClicked(move(mc,mc.getWindow().getGuiScaledWidth()/2,42+24+4+24+15),false);
+            }
+            case 860 -> {
+                if(!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup)) throw new AssertionError("Submenu header did not return to root");
+                mc.gui.screen().onClose();
+                dev.liquidglass.api.Glass.setDefaultFont(null);
+            }
+            case 878 -> mc.stop();
         }
     }
 
