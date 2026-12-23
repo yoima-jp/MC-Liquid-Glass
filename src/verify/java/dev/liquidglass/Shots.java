@@ -38,7 +38,8 @@ public final class Shots {
             default -> 700;
         };
         if (elapsed>duration) { clip=null; return; }
-        if (elapsed-prev<40) return;
+        int step = (c.scene().equals("galleryMenuSide") || c.scene().equals("galleryMenuInline")) ? 25 : 40;
+        if (elapsed-prev<step) return;
         prev = elapsed;
         var out = DIR.resolve(c.scene()+"-motion-"+c.start()+"-"+elapsed+".png");
         Screenshot.takeScreenshot(target,image->{
