@@ -15,7 +15,7 @@ abstract class RsoTextFieldMixin {
         ordinal = 0), remap = false)
     private void liquidglass$background(TextFieldWidget self, GuiGraphicsExtractor gui,
                                         int x1, int y1, int x2, int y2, int color) {
-        if (!GlassUiConfig.modCompatEnabled()) {
+        if (!GlassUiConfig.modCompatEnabled() || !GlassUiConfig.inputsEnabled()) {
             gui.fill(x1, y1, x2, y2, color);
             return;
         }

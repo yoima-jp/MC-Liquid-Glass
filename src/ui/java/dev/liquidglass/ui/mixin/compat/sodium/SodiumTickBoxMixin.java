@@ -32,9 +32,9 @@ abstract class SodiumTickBoxMixin {
         boolean checked = Boolean.TRUE.equals(option.getValidatedValue());
         int switchH = 11;
         int switchW = Math.round(switchH * 137f / 60f);
-        var dim = self.getDimensions();
+        // The element's own accessors include the list scroll offset. getDimensions() is the unscrolled layout.
         liquidglass$switchMotion.toggle(
-            gui, dim.getLimitX() - switchW - 6, dim.getCenterY() - switchH / 2,
+            gui, self.getLimitX() - switchW - 6, self.getCenterY() - switchH / 2,
             switchH, false, false, checked ? 1 : 0, false, option.isEnabled() ? 1.0f : 0.45f
         );
         if (self.isHovered()) gui.requestCursor(CursorTypes.POINTING_HAND);

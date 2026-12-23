@@ -2,6 +2,7 @@ package dev.liquidglass.ui.mixin;
 
 import dev.liquidglass.GlassMotion;
 import dev.liquidglass.ui.GlassButtonHook;
+import dev.liquidglass.ui.GlassUiConfig;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +29,7 @@ abstract class ImageButtonMixin {
 
     @Inject(method = "extractContents", at = @At("HEAD"), cancellable = true)
     private void liquidglass$drawRecipeMenuButton(GuiGraphicsExtractor gui, CallbackInfo ci) {
-        if (!liquidglass$isRecipeToggle()) return;
+        if (!GlassUiConfig.buttonsEnabled() || !liquidglass$isRecipeToggle()) return;
         var self = (ImageButton) (Object) this;
         if (!(this instanceof GlassButtonHook hook)) return;
         hook.liquidglass$markStandard();

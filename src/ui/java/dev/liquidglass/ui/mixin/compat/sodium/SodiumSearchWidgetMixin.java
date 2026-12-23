@@ -12,7 +12,8 @@ abstract class SodiumSearchWidgetMixin {
     @Redirect(method = "extractRenderState", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"), remap = false)
     private void liquidglass$fill(GuiGraphicsExtractor gui, int x1, int y1, int x2, int y2, int color) {
-        if (!GlassUiConfig.modCompatEnabled()) {
+        // The inner EditBox only gets its glass background while input replacement is on.
+        if (!GlassUiConfig.modCompatEnabled() || !GlassUiConfig.inputsEnabled()) {
             gui.fill(x1, y1, x2, y2, color);
         }
     }

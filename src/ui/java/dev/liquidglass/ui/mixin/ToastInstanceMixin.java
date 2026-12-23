@@ -27,7 +27,7 @@ abstract class ToastInstanceMixin<T extends Toast> {
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     private void liquidglass$toastRipple(GuiGraphicsExtractor gui, int screenWidth, CallbackInfo ci) {
-        if (hasFinishedRendering) return;
+        if (!GlassUiConfig.toastsEnabled() || hasFinishedRendering) return;
         if (liquidglass$waveStart == 0) {
             liquidglass$waveStart = System.nanoTime();
         }

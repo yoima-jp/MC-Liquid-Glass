@@ -25,6 +25,7 @@ abstract class LockIconButtonMixin {
 
     @Inject(method = "extractContents", at = @At("HEAD"), cancellable = true)
     private void liquidglass$lockButton(GuiGraphicsExtractor gui, CallbackInfo ci) {
+        if (!GlassUiConfig.buttonsEnabled()) return;
         var self = (LockIconButton) (Object) this;
         var screen = Minecraft.getInstance().gui.screen();
         GlassMotion motion = this instanceof GlassButtonHook hook ? hook.liquidglass$motion() : null;

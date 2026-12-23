@@ -342,6 +342,22 @@ public final class GlassConfigScreen extends Screen {
     }
 
     @Override
+    public void setFocused(GuiEventListener focused) {
+        super.setFocused(focused);
+        // Keyboard only: scrolling on a click would move the pressed row out from under the pointer before release.
+        if (maxScroll <= 0 || !minecraft.getLastInputType().isKeyboard()) return;
+        for (Row r : rows) {
+            if (r.widget != focused) continue;
+            int bottom = r.offsetY + r.height;
+            int viewport = viewportBottom - viewportTop;
+            if (r.offsetY < scrollTarget) scrollTarget = r.offsetY;
+            else if (bottom > scrollTarget + viewport) scrollTarget = bottom - viewport;
+            scrollTarget = Math.clamp(scrollTarget, 0, maxScroll);
+            return;
+        }
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
         updatePositions();
         if (maxScroll > 0 && x >= sheetX && x < sheetX + sheetW && y >= sheetY && y < sheetY + sheetH) {

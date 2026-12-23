@@ -1,6 +1,7 @@
 package dev.liquidglass.ui.mixin.compat.iris;
 
 import dev.liquidglass.api.Glass;
+import dev.liquidglass.api.GlassStyle;
 import dev.liquidglass.ui.GlassUi;
 import dev.liquidglass.ui.GlassUiConfig;
 import net.irisshaders.iris.gui.GuiUtil;
@@ -27,7 +28,13 @@ abstract class IrisGuiUtilMixin {
                                           CallbackInfo ci) {
         if (!GlassUiConfig.modCompatEnabled()) return;
         if (width > 0 && height > 0) {
-            GlassUi.pane(gui, x, y, width, height, 0.94f, Math.min(10, Math.min(width, height) / 2));
+            Runnable pane = () -> GlassUi.pane(gui, x, y, width, height, 0.94f, Math.min(10, Math.min(width, height) / 2));
+            // Iris always writes white text on this panel, so the white frost of CLEAR and LIGHT would hide it.
+            // Plain ifs: an enum switch would emit a synthetic helper class inside the mixin package.
+            GlassStyle style = Glass.style();
+            if (style.mode() == GlassStyle.Mode.CLEAR) Glass.withStyle(style.withClearPanels(true), pane);
+            else if (style.mode() == GlassStyle.Mode.LIGHT) Glass.withStyle(GlassStyle.DARK.withTint(0.50f), pane);
+            else pane.run();
         }
         ci.cancel();
     }

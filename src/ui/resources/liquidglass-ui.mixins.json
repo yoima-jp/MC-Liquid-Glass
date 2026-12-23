@@ -38,6 +38,7 @@
     "compat.rso.RsoTabButtonMixin",
     "compat.rso.RsoTextFieldMixin",
     "compat.rso.RsoOptionRowMixin",
+    "compat.rso.RsoOptionRowAccessor",
     "compat.rso.RsoBooleanRowMixin",
     "compat.iris.IrisGuiUtilMixin",
     "compat.yacl.YaclAbstractWidgetMixin",

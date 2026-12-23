@@ -16,7 +16,7 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 
 メニューを開いて **F9** を押すと背景の屈折が通常と強で切り替わります。通常は macOS の Clear に合わせた設定です。強では縁からさらに内側まで背景が折り返します。
 
-`liquid-glass-ui` と **Mod Menu** を一緒に導入すると、Mod Menu の設定ボタンから Liquid Glass の設定画面を開けます。設定は `config/liquid-glass-ui.json` に自動保存され、起動時に復元されます。
+`liquid-glass-ui` と **Mod Menu** を一緒に導入すると、Mod Menu の設定ボタンから Liquid Glass の設定画面を開けます。設定は「保存」またはリセット確定時に `config/liquid-glass-ui.json` へ保存され、起動時に復元されます。
 
 - **外観**: テーマ（Clear / Light / Dark）、濃さ（Tint）、屈折（Refraction）、影（Shadow）、強い屈折、フォント（標準 / M PLUS 1p / Uniform / Alt、または JSON で任意の `namespace:font` 指定）
 - **UI / Mod**: ボタン・操作、入力欄・検索、ツールチップ、トースト、Mod 互換の個別 ON/OFF
@@ -86,7 +86,7 @@ Glass.withStyle(style, () -> {
 画面全体を変更するには Screen に `Glass.Styled` を実装し、`public GlassStyle glassStyle() { return GlassStyle.DARK; }` のように返します。GlassPopup は親画面の指定を継承します。`Glass.withStyle` は実際に描画する範囲を囲みます。入れ子で使え、例外時にも以前の設定へ戻ります。異なるスタイル同士は融合しません。
 
 - `withClearPanels(boolean)` は `CLEAR` モード時のメニュー・ポップアップ・カード・パネル（`cardGlass`）を透過にするか白フロストで固定するかを制御します（既定 `false`＝白フロスト、`true`＝透過）。開発者側は `Glass.Styled` 実装や `Glass.withStyle(...)` で `GlassStyle.CLEAR` / `GlassStyle.CLEAR_PANELS` / `GlassStyle.LIGHT` / `GlassStyle.DARK` を指定して画面や描画ブロック単位で強制固定できます。
-- `withTint` はボタンやレイヤーの着色を 0〜1 で指定します。GPU では 0.01 刻みです。入力欄、カード、バッジなどはそれぞれの素材の着色を使います。
+- `withTint` はボタンやレイヤーの着色を 0〜1 で指定します。GPU では 0.01 刻みです。`CLEAR` モードでは入力欄にも、`CLEAR_PANELS`（`withClearPanels(true)`）では透過カード・パネルにも適用されます。`LIGHT` / `DARK` の入力欄や通常の白・暗フロストカード、バッジなどはそれぞれの素材の着色を使います。
 - `withRefraction` と `withShadow` は縁の屈折と影の倍率です。0〜3 の範囲で、GPU では 0.1 刻みです。通常は 1、無効は 0 です。
 - `Glass.style()` は現在の設定、`Glass.defaultStyle()` は全体の既定値です。全体の変更は他の Mod と標準 UI 置換にも及び、ゲーム終了まで有効です。永続化する場合は呼び出し側の設定から復元してください。
 - 自作フォントも同様に適用できます。全体の既定値は `Glass.setDefaultFont(font)`（`null` で標準フォントへ復帰）、画面単位は `Glass.Fonted` 実装（`GlassPopup` へ継承。背景の親画面には漏れません）、描画範囲単位は `Glass.withFont(font, () -> ...)`、ウィジェット単位は各ウィジェットの `setFont(font)` / `withFont(font)` で指定できます。`liquid-glass-ui` 導入時は置換された標準ボタン・スライダー・チェックボックス・入力欄・タブ・選択 UI にも `Glass.font()` が反映されます。リソースパックのフォント定義（`assets/<namespace>/font/<name>.json`）は `Glass.resourceFont(Identifier.fromNamespaceAndPath(ns, name))` で全コンポーネント向けの `Font` に変換できます（未指定および `minecraft:default` のテキストを置換し、他の明示フォント指定は保持します）。`Component` 側の `Style#withFont(...)` も文字分割アニメーションや切り詰めを含め保持されます。
