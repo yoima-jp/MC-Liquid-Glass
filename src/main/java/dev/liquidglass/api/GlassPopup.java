@@ -16,6 +16,7 @@ import net.minecraft.network.chat.FontDescription;
 
 /** Popup opened by a widget on any Minecraft screen. */
 public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
+    private static final int MENU_PAD = 3, MENU_ROW_H = 20, MENU_SEP_H = 7, MENU_HEADER_H = 27, MENU_RADIUS = 12;
     @Override public GlassStyle glassStyle() {
         return parent instanceof Glass.Styled s ? s.glassStyle() : Glass.defaultStyle();
     }
@@ -39,9 +40,15 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private final List<String> items;
     private final List<Component> itemComponents;
     private List<GlassMenuItem> menuItems;
+    private boolean legacyMenuWidth;
     private SubmenuStyle submenuStyle = SubmenuStyle.SIDE;
     private final List<MenuLayer> menuStack = new java.util.ArrayList<>();
     private Runnable pendingAction;
+    // Target under the left button, activated on release only while the pointer is still on it (like GlassButton).
+    // The layer itself is kept, not its depth: a closing submenu can leave the stack while the button is held.
+    private MenuLayer pressedLayer;
+    private int pressedRow = -1;
+    private boolean pressedHeader, pressedParentPop;
     private static final class MenuLayer {
         final List<GlassMenuItem> entries;
         final GlassMenuItem headerItem;
@@ -133,6 +140,12 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         this.items = this.itemComponents.stream().map(Component::getString).toList();
         this.action = action;
         if (kind==Kind.ACCORDION) for (Component item:this.itemComponents) faces.add(new AccordionFace(item));
+        if (kind==Kind.MENU && !this.itemComponents.isEmpty()) {
+            this.menuItems = java.util.stream.IntStream.range(0, this.itemComponents.size())
+                .mapToObj(index -> GlassMenuItem.action(this.itemComponents.get(index), () -> action.accept(index))).toList();
+            this.legacyMenuWidth = true;
+            this.menuStack.add(new MenuLayer(menuItems, null, -1));
+        }
     }
 
     public static GlassPopup ofComponents(Screen parent, AbstractWidget anchor, Kind kind, List<Component> items, IntConsumer action) {
@@ -166,19 +179,21 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         return popup;
     }
 
-    private int entryHeight(GlassMenuItem item) { return item.isSeparator() ? 7 : 20; }
+    private int entryHeight(GlassMenuItem item) { return item.isSeparator() ? MENU_SEP_H : MENU_ROW_H; }
 
     private int menuHeight(MenuLayer layer) {
         boolean showHeader = submenuStyle == SubmenuStyle.INLINE && layer.headerItem != null;
-        int n = 10 + (showHeader ? 29 : 0);
-        for (var item : layer.entries) n += entryHeight(item);
+        int n = MENU_PAD * 2 + (showHeader ? MENU_HEADER_H : 0);
+        // String-list menus keep the six-row cap they had before sharing this renderer. The rest scrolls.
+        if (legacyMenuWidth) n = MENU_PAD * 2 + MENU_ROW_H * Math.min(6, layer.entries.size());
+        else n += contentHeight(layer);
         return Math.min(height - 16, n);
     }
 
     private void layoutMenu(MenuLayer layer, int depth) {
         var font = Glass.font();
         layer.hasIcons = layer.entries.stream().anyMatch(i -> i.icon() != null);
-        int max = depth > 0 && submenuStyle == SubmenuStyle.SIDE ? 104 : 116;
+        int max = 88;
         boolean showHeader = submenuStyle == SubmenuStyle.INLINE && layer.headerItem != null;
         if (showHeader) {
             int hw = (layer.headerItem.icon() != null ? 26 : 11) + font.width(layer.headerItem.label()) + 24;
@@ -189,8 +204,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             int rw = (layer.hasIcons ? 26 : 11) + font.width(item.label()) + ((item.isSubmenu() || item.checked()) ? 24 : 12);
             max = Math.max(max, rw);
         }
-        int cap = Math.min(width - 16, 224);
-        layer.w = Math.clamp(max, Math.min(depth > 0 && submenuStyle == SubmenuStyle.SIDE ? 104 : 116, cap), cap);
+        int cap = Math.min(width - 16, 200);
+        layer.w = legacyMenuWidth && depth == 0 ? Math.min(width - 16, 88) : Math.clamp(max, Math.min(88, cap), cap);
         if (depth > 0 && submenuStyle == SubmenuStyle.INLINE) layer.w = Math.min(cap, Math.max(menuStack.get(depth - 1).w, layer.w));
         layer.h = menuHeight(layer);
         if (depth == 0) {
@@ -205,7 +220,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                 if (rightX + layer.w <= width - 8) { layer.x = rightX; layer.openedLeft = false; }
                 else if (leftX >= 8) { layer.x = leftX; layer.openedLeft = true; }
                 else { layer.x = Math.clamp(rightX, 8, width - layer.w - 8); layer.openedLeft = layer.x < parentLayer.x; }
-                layer.y = Math.clamp(rowYOf(parentLayer, layer.parentRowIndex) - 5, 8, height - layer.h - 8);
+                layer.y = Math.clamp(rowYOf(parentLayer, layer.parentRowIndex) - MENU_PAD, 8, height - layer.h - 8);
             } else {
                 layer.x = Math.clamp(parentLayer.x, 8, width - layer.w - 8);
                 layer.y = Math.clamp(parentLayer.y + 24, 8, height - layer.h - 8);
@@ -213,10 +228,52 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         }
     }
 
+    private int contentHeight(MenuLayer l) { return l.entries.stream().mapToInt(this::entryHeight).sum(); }
+    private boolean hasHeader(MenuLayer l) { return submenuStyle == SubmenuStyle.INLINE && l.headerItem != null; }
+    private int listTop(MenuLayer l) { return l.y + MENU_PAD + (hasHeader(l) ? MENU_HEADER_H : 0); }
+    private int listBottom(MenuLayer l) { return l.y + l.h - MENU_PAD; }
+
+    private void scrollMenu(MenuLayer l, int offset) {
+        l.scrollOffset = Math.clamp(offset, Math.min(0, listBottom(l) - listTop(l) - contentHeight(l)), 0);
+    }
+
+    /** Deepest layer that still takes input. A retracting submenu is only drawn. */
+    private int activeDepth() {
+        int d = menuStack.size() - 1;
+        while (d > 0 && menuStack.get(d).closingSub) d--;
+        return d;
+    }
+
+    private int menuLayerAt(double mx, double my) {
+        for (int d = activeDepth(); d >= 0; d--) {
+            MenuLayer l = menuStack.get(d);
+            if (mx >= l.x && mx < l.x + l.w && my >= l.y && my < l.y + l.h) return d;
+        }
+        return -1;
+    }
+
+    private boolean overHeader(MenuLayer l, double mx, double my) {
+        return hasHeader(l) && mx >= l.x + MENU_PAD && mx < l.x + l.w - MENU_PAD
+            && my >= l.y + MENU_PAD && my < l.y + MENU_PAD + MENU_ROW_H;
+    }
+
+    private static boolean selectable(MenuLayer l, int index) {
+        return index >= 0 && index < l.entries.size() && l.entries.get(index).enabled() && !l.entries.get(index).isSeparator();
+    }
+
+    private static int firstSelectable(MenuLayer l) {
+        for (int i = 0; i < l.entries.size(); i++) if (selectable(l, i)) return i;
+        return -1;
+    }
+
+    private static int lastSelectable(MenuLayer l) {
+        for (int i = l.entries.size() - 1; i >= 0; i--) if (selectable(l, i)) return i;
+        return -1;
+    }
+
     private int menuRowAt(MenuLayer l, double mx, double my) {
-        boolean showHeader = submenuStyle == SubmenuStyle.INLINE && l.headerItem != null;
-        int listTop = l.y + 5 + (showHeader ? 29 : 0);
-        if (mx < l.x + 4 || mx >= l.x + l.w - 4 || my < listTop || my >= l.y + l.h - 5) return -1;
+        int listTop = listTop(l);
+        if (mx < l.x + MENU_PAD || mx >= l.x + l.w - MENU_PAD || my < listTop || my >= listBottom(l)) return -1;
         int yy = listTop + l.scrollOffset;
         for (int i = 0; i < l.entries.size(); i++) {
             int rh = entryHeight(l.entries.get(i));
@@ -227,28 +284,34 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     private int rowYOf(MenuLayer l, int index) {
-        int y = l.y + 5 + (submenuStyle == SubmenuStyle.INLINE && l.headerItem != null ? 29 : 0) + l.scrollOffset;
+        int y = listTop(l) + l.scrollOffset;
         for (int i = 0; i < index && i < l.entries.size(); i++) y += entryHeight(l.entries.get(i));
         return y;
     }
 
-    private void pushSubmenu(int parentDepth, int index, GlassMenuItem item) {
+    private void pushSubmenu(int index, GlassMenuItem item, boolean keyboard) {
         MenuLayer child = new MenuLayer(item.children(), item, index);
+        // Enter must work right after a keyboard open. With a mouse nothing is highlighted until it moves.
+        if (keyboard) child.highlight = firstSelectable(child);
         menuStack.add(child);
         layoutMenu(child, menuStack.size() - 1);
     }
 
     private void popSubmenu() {
-        if (menuStack.size() > 1) menuStack.getLast().closingSub = true;
+        int d = activeDepth();
+        if (d > 0) menuStack.get(d).closingSub = true;
     }
 
-    private void activateMenu(int index) {
-        MenuLayer layer = menuStack.getLast();
-        if (index < 0 || index >= layer.entries.size()) return;
+    private void activateMenu(int depth, int index, boolean keyboard) {
+        MenuLayer layer = menuStack.get(depth);
+        if (!selectable(layer, index)) return;
         GlassMenuItem item = layer.entries.get(index);
-        if (!item.enabled() || item.isSeparator()) return;
+        boolean toggleOff = item.isSubmenu() && depth + 1 < menuStack.size()
+            && !menuStack.get(depth + 1).closingSub && menuStack.get(depth + 1).parentRowIndex == index;
+        // Also drops a sibling that is still retracting, so the new layer lands directly above its parent.
+        while (menuStack.size() > depth + 1) menuStack.removeLast();
         if (item.isSubmenu()) {
-            pushSubmenu(menuStack.size() - 1, index, item);
+            if (!toggleOff) pushSubmenu(index, item, keyboard);
             return;
         }
         if (item.keepOpen()) {
@@ -257,6 +320,46 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         }
         pendingAction = item.onSelect();
         onClose();
+    }
+
+    private void clearMenuPress() {
+        pressedLayer = null;
+        pressedRow = -1;
+        pressedHeader = pressedParentPop = false;
+    }
+
+    private void pressMenu(double mx, double my) {
+        clearMenuPress();
+        int active = activeDepth(), d = menuLayerAt(mx, my);
+        if (submenuStyle == SubmenuStyle.INLINE && d < active) {
+            pressedLayer = menuStack.get(active);
+            pressedParentPop = true;
+            return;
+        }
+        MenuLayer l = menuStack.get(d);
+        int row = menuRowAt(l, mx, my);
+        if (overHeader(l, mx, my)) pressedHeader = true;
+        else if (selectable(l, row)) pressedRow = row;
+        else return;
+        pressedLayer = l;
+    }
+
+    private void releaseMenu(double mx, double my) {
+        MenuLayer pressed = pressedLayer;
+        int row = pressedRow;
+        boolean header = pressedHeader, parentPop = pressedParentPop;
+        // Clear first: the action may run arbitrary code or open another screen.
+        clearMenuPress();
+        if (pressed == null || closing != 0) return;
+        int active = activeDepth(), d = menuLayerAt(mx, my);
+        if (d < 0) return;
+        if (parentPop) {
+            if (d < active && menuStack.get(active) == pressed) popSubmenu();
+        } else if (menuStack.get(d) == pressed) {
+            if (header) {
+                if (overHeader(pressed, mx, my)) popSubmenu();
+            } else if (menuRowAt(pressed, mx, my) == row) activateMenu(d, row, false);
+        }
     }
 
     private void renderRichMenu(GuiGraphicsExtractor gui, double rootAlpha, double rootZoom, double rootRide, double rootBlur,
@@ -270,7 +373,33 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         while (menuStack.size() > 1 && menuStack.getLast().closingSub && subProgress[menuStack.size() - 1] <= 0.02) {
             menuStack.removeLast();
         }
-        int depthCount = menuStack.size();
+        int depthCount = menuStack.size(), active = activeDepth();
+        // Rendered top edge of each panel, so the text of an INLINE parent ends exactly where the child glass begins.
+        double[] panelTops = new double[depthCount];
+        gui.nextStratum();
+        for (int d = 0; d < depthCount; d++) {
+            MenuLayer l = menuStack.get(d);
+            double selfOpen = d == 0 ? 1.0 : subProgress[d];
+            if (d > 0 && selfOpen < 0.015) continue;
+            boolean side = submenuStyle == SubmenuStyle.SIDE;
+            double childCover = d + 1 < depthCount && !side ? subProgress[d + 1] : 0;
+            double scale = (side ? (d == 0 ? 1.0 : 0.96 + 0.04 * selfOpen) : (d == 0 ? 1.0 : 0.94 + 0.06 * selfOpen)) * (1.0 - 0.03 * childCover);
+            double sx, sy, shw, shh;
+            if (d == 0) { sx = mx; sy = my; shw = hw * scale; shh = hh * scale; sy += (shh - hh) * 0.5; }
+            else {
+                float slideX = side ? (l.openedLeft ? 4f : -4f) * (float)(1.0 - selfOpen) : 0f;
+                float slideY = !side ? (float)(6.0 * (1.0 - selfOpen)) : 0f;
+                sx = l.x + slideX + l.w / 2.0; sy = l.y + slideY + l.h / 2.0;
+                shw = l.w * 0.5 * scale; shh = l.h * 0.5 * scale;
+            }
+            panelTops[d] = sy - shh;
+            int pw=Math.max(1,(int)Math.round(shw*2)), ph=Math.max(1,(int)Math.round(shh*2));
+            var pose=gui.pose(); pose.pushMatrix(); pose.translate((float)(sx-shw),(float)(sy-shh)).scale((float)(shw*2/pw),(float)(shh*2/ph));
+            float panelAlpha = d == 0 ? 1.0f : (float) selfOpen;
+            float frost = d == 0 ? (float) GlassLens.smooth(0, 0.3, pace.position()) : (float) selfOpen;
+            Glass.panel(gui,pw,ph,d==0?(float)radius:MENU_RADIUS,frost,panelAlpha,false);
+            pose.popMatrix();
+        }
         for (int d = 0; d < depthCount; d++) {
             MenuLayer l = menuStack.get(d);
             double childCover = d + 1 < depthCount ? subProgress[d + 1] : 0;
@@ -281,22 +410,24 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             double scale = side ? (d == 0 ? 1.0 : 0.96 + 0.04 * selfOpen)
                     : (d == 0 ? 1.0 : 0.94 + 0.06 * selfOpen) * (1.0 - 0.03 * childCover);
             float slideY = !side && d > 0 ? (float) (6.0 * (1.0 - selfOpen)) : 0f;
+            // Same threshold as the panel pass: without a drawn child there is nothing to clip against.
+            boolean covered = !side && d + 1 < depthCount && subProgress[d + 1] >= 0.015;
 
             if (d == 0) {
                 double rx = mx, ry = my;
                 double rhw = hw * scale, rhh = hh * scale;
                 // Anchor vertical scale near the top edge so the peeking parent row stays visible above the submenu.
                 ry += (rhh - hh) * 0.5;
-                panel(gui, rx, ry, rhw, rhh, radius, GlassLens.smooth(0, 0.3, pace.position()));
                 if (layerAlpha < 0.015 || rhh < 1) continue;
                 int left = (int) Math.floor(rx - rhw), top = (int) Math.floor(ry - rhh);
                 int right = (int) Math.ceil(rx + rhw), bottom = (int) Math.ceil(ry + rhh);
+                if (covered) bottom = Math.clamp((int) Math.floor(panelTops[d + 1]), top, bottom);
                 gui.enableScissor(left, top, right, bottom);
                 gui.pose().pushMatrix();
-                gui.pose().translate((float) (l.x + l.w / 2.0), (float) l.y)
+                gui.pose().translate((float) (l.x + l.w / 2.0), (float) (l.y + l.h / 2.0 + rootRide))
                     .scale((float) (rootZoom * scale))
-                    .translate((float) -(l.x + l.w / 2.0), (float) (-l.y + rootRide));
-                drawMenuLayerContents(gui, l, layerAlpha, submenuStyle == SubmenuStyle.SIDE || d == depthCount - 1);
+                    .translate((float) -(l.x + l.w / 2.0), (float) -(l.y + l.h / 2.0));
+                drawMenuLayerContents(gui, l, layerAlpha, side || d == active);
                 gui.pose().popMatrix();
                 if (rootBlur >= 0.25 || Math.abs(rootZoom - 1) > 0.0005 || Math.abs(rootRide) > 0.5) {
                     Glass.soften(gui, left, top, right - left, bottom - top, rootBlur, radius);
@@ -309,14 +440,14 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                 double sy = l.y + slideY + l.h / 2.0;
                 double shw = l.w * 0.5 * scale;
                 double shh = l.h * 0.5 * scale;
-                panel(gui, sx, sy, shw, shh, 12, selfOpen);
                 if (layerAlpha < 0.015) continue;
                 int left = (int) Math.floor(sx - shw), top = (int) Math.floor(sy - shh);
                 int right = (int) Math.ceil(sx + shw), bottom = (int) Math.ceil(sy + shh);
+                if (covered) bottom = Math.clamp((int) Math.floor(panelTops[d + 1]), top, bottom);
                 gui.enableScissor(left, top, right, bottom);
                 gui.pose().pushMatrix();
                 gui.pose().translate((float) sx, (float) sy).scale((float) scale).translate((float) -(l.x + l.w / 2.0), (float) -(l.y + l.h / 2.0));
-                drawMenuLayerContents(gui, l, layerAlpha, submenuStyle == SubmenuStyle.SIDE || d == depthCount - 1);
+                drawMenuLayerContents(gui, l, layerAlpha, side || d == active);
                 gui.pose().popMatrix();
                 gui.disableScissor();
             }
@@ -324,16 +455,18 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     private void drawMenuLayerContents(GuiGraphicsExtractor gui, MenuLayer l, double alpha, boolean activeLayer) {
-        int yy = l.y + 5;
-        boolean showHeader = submenuStyle == SubmenuStyle.INLINE && l.headerItem != null;
-        if (showHeader) {
-            drawMenuText(gui, l, l.headerItem, yy, 22, alpha, activeLayer && l.headerHovered, true);
-            yy += 22;
-            drawMenuSeparator(gui, l, yy + 3, alpha);
-            yy += 7;
+        int yy = l.y + MENU_PAD;
+        if (hasHeader(l)) {
+            drawMenuText(gui, l, l.headerItem, yy, MENU_ROW_H, alpha, activeLayer && l.headerHovered, true);
+            yy += MENU_ROW_H;
+            drawMenuSeparator(gui, l, yy + MENU_PAD, alpha);
+            yy += MENU_SEP_H;
         }
-        int listTop = yy;
-        int listBottom = l.y + l.h - 5;
+        int listTop = listTop(l), listBottom = listBottom(l);
+        // Keeps half-scrolled rows out of the header and the panel padding. enableScissor applies the current pose
+        // and intersects with the enclosing scissor, so these are layer coordinates even while the panel zooms.
+        boolean clip = contentHeight(l) > listBottom - listTop;
+        if (clip) gui.enableScissor(l.x, listTop, l.x + l.w, Math.max(listTop, listBottom));
         yy += l.scrollOffset;
         for (int i = 0; i < l.entries.size(); i++) {
             GlassMenuItem item = l.entries.get(i);
@@ -355,6 +488,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             }
             yy += rh;
         }
+        if (clip) gui.disableScissor();
         if (activeLayer && (l.headerHovered || l.highlight >= 0)) {
             gui.requestCursor(com.mojang.blaze3d.platform.cursor.CursorTypes.POINTING_HAND);
         }
@@ -364,7 +498,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         int a = (int) Math.round(alpha * (Glass.lightPanel() ? 30 : 40));
         if (a <= 0) return;
         int color = (a << 24) | (Glass.lightPanel() ? 0x000000 : 0xffffff);
-        g.fill(l.x + 11, cy, l.x + l.w - 11, cy + 1, color);
+        g.fill(l.x + 10, cy, l.x + l.w - 10, cy + 1, color);
     }
 
     private void drawMenuText(GuiGraphicsExtractor g, MenuLayer l, GlassMenuItem item, int y, int rh,
@@ -373,8 +507,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         boolean lightP = Glass.lightPanel();
         if (highlighted && (isHeader || item.enabled())) {
             int hlRgb = item.destructive() ? (lightP ? 0xe53935 : 0xff453a) : (lightP ? 0x000000 : 0xffffff);
-            int hlAlpha = (int) Math.round(alpha * (item.destructive() ? 28 : 22));
-            if (hlAlpha > 0) Glass.pill(g, l.x + 4, y + 1, l.w - 8, rh - 2, (hlAlpha << 24) | hlRgb);
+            int hlAlpha = (int) Math.round(alpha * 24);
+            if (hlAlpha > 0) Glass.pill(g, l.x + MENU_PAD, y, l.w - 2 * MENU_PAD, rh, (hlAlpha << 24) | hlRgb);
         }
         int baseRgb = item.destructive() ? (lightP ? 0xe53935 : 0xff453a) : Glass.panelInk();
         double textAlpha = alpha * ((isHeader || item.enabled()) ? 1.0 : 0.42);
@@ -383,11 +517,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         int color = (a << 24) | (baseRgb & 0xffffff);
         var font = Glass.font();
         if (item.icon() != null) {
-            item.icon().draw(g, l.x + 14, cy, color);
+            item.icon().draw(g, l.x + 13, cy, color);
         }
         boolean indentForIcon = isHeader ? item.icon() != null : l.hasIcons;
-        int tx = l.x + (indentForIcon ? 26 : 11);
-        g.text(font, Language.getInstance().getVisualOrder(item.label()), tx, cy - 4, color, false);
+        int tx = l.x + (indentForIcon ? 24 : 10);
+        g.text(font, Language.getInstance().getVisualOrder(item.label()), tx, y + 6, color, false);
         int chevronAlpha = (int) Math.round(Math.clamp(textAlpha * 0.72, 0, 1) * 255);
         int chevronColor = (chevronAlpha << 24) | (baseRgb & 0xffffff);
         if (isHeader) {
@@ -528,6 +662,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                 if (!snap) breadth.kick(1);
             }
             if (snap) start-=1_000_000_000L;
+            if (snap && menuItems!=null && menuStack.getFirst().highlight<0)
+                menuStack.getFirst().highlight=firstSelectable(menuStack.getFirst());
             opacity=snap?1:0;
             listTime=snap?99:0;
         }
@@ -976,10 +1112,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             double aw = anchor.getWidth() / 2.0, ah = anchor.getHeight() / 2.0;
             double cx = root.x + root.w / 2.0, cy = root.y + root.h / 2.0;
             double p = menuStep(pace, 0.94, 0.18);
+            double away = GlassLens.smooth(0.01, 0.12, p);
             Axis X = axis(ax, aw, cx, root.w / 2.0, menuStep(across, 0.54, 0.28), menuStep(breadth, 0.58, 0.2));
             Axis Y = axis(ay, ah, cy, root.h / 2.0, menuStep(edge, 0.43, 0.47), menuStep(size, 0.33, 0));
             double half = Math.min(X.half, Y.half);
-            double radius = Math.min(half, half + (13 - half) * GlassLens.smooth(0.55, 0.85, p));
+            double radius = Math.min(half, half + (12 - half) * GlassLens.smooth(0.55, 0.85, p));
             double follows = GlassLens.smooth(0.3, 0.7, p);
             opacity = (float) (opening ? follows : Math.min(follows, Math.max(0, opacity - dt / 0.12)));
             double zoom = 1 + 0.22 * Math.pow(1 - Math.clamp((p - 0.45) / 0.55, 0, 1), 1.5);
@@ -987,6 +1124,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             double blur = 4 * (1 - opacity);
             landed = !opening && p <= 0.012 && Math.abs(pace.speed()) <= 0.15;
             renderRichMenu(gui, opacity, zoom, ride, blur, X.mid, Y.mid, X.half, Y.half, radius);
+            if (away < 0.99) {
+                Glass.centered(gui, Glass.font(), title, (int) ax, (int) ay - 4,
+                    ((int) ((1 - away) * 255) << 24) | (Glass.ink() & 0xffffff));
+                Glass.soften(gui, (int) (ax - aw), (int) (ay - ah), (int) (2 * aw), (int) (2 * ah), 1.5 * away);
+            }
             return;
         }
         if (kind==Kind.ACCORDION) positionCards();
@@ -1097,17 +1239,13 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     @Override public void mouseMoved(double mx,double my) {
         if (menuItems != null && submenuStyle == SubmenuStyle.SIDE) {
-            int hovered = -1;
-            for (int d = menuStack.size() - 1; d >= 0; d--) {
-                MenuLayer candidate = menuStack.get(d);
-                if (mx >= candidate.x && mx < candidate.x + candidate.w && my >= candidate.y && my < candidate.y + candidate.h) { hovered = d; break; }
-            }
+            int hovered = menuLayerAt(mx, my);
             for (int d = 0; d < menuStack.size(); d++) {
                 MenuLayer layer = menuStack.get(d);
                 layer.headerHovered = false;
                 if (d == hovered) {
                     int row = menuRowAt(layer, mx, my);
-                    layer.highlight = row >= 0 && layer.entries.get(row).enabled() && !layer.entries.get(row).isSeparator() ? row : -1;
+                    layer.highlight = selectable(layer, row) ? row : -1;
                 } else if (d + 1 < menuStack.size() && !menuStack.get(d + 1).closingSub) {
                     layer.highlight = menuStack.get(d + 1).parentRowIndex;
                 } else if (d > hovered) layer.highlight = -1;
@@ -1115,10 +1253,10 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             return;
         }
         if (menuItems != null) {
-            MenuLayer l = menuStack.getLast();
-            l.headerHovered = submenuStyle == SubmenuStyle.INLINE && l.headerItem != null && mx >= l.x + 4 && mx < l.x + l.w - 4 && my >= l.y + 5 && my < l.y + 27;
-            int i = l.headerHovered ? -1 : menuRowAt(l, mx, my);
-            l.highlight = i >= 0 && l.entries.get(i).enabled() && !l.entries.get(i).isSeparator() ? i : -1;
+            MenuLayer l = menuStack.get(activeDepth());
+            l.headerHovered = overHeader(l, mx, my);
+            int i = menuRowAt(l, mx, my);
+            l.highlight = selectable(l, i) ? i : -1;
             return;
         }
         super.mouseMoved(mx,my);
@@ -1137,31 +1275,11 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
         if (closing!=0) return true;
-        if(menuItems!=null && submenuStyle == SubmenuStyle.SIDE){
-            for(int d=menuStack.size()-1;d>=0;d--){MenuLayer l=menuStack.get(d);
-                if(e.x()<l.x||e.x()>=l.x+l.w||e.y()<l.y||e.y()>=l.y+l.h)continue;
-                int i=menuRowAt(l,e.x(),e.y()); if(i<0)return true;
-                GlassMenuItem item=l.entries.get(i); if(!item.enabled()||item.isSeparator())return true;
-                if(item.isSubmenu()){
-                    if(d+1<menuStack.size() && !menuStack.get(d+1).closingSub && menuStack.get(d+1).parentRowIndex==i) {
-                        while(menuStack.size()>d+1)menuStack.removeLast();
-                    } else {
-                        while(menuStack.size()>d+1)menuStack.removeLast();
-                        pushSubmenu(d,i,item);
-                    }
-                    return true;
-                }
-                while(menuStack.size()>d+1)menuStack.removeLast();
-                if(item.keepOpen()){if(item.onSelect()!=null)item.onSelect().run();return true;}
-                pendingAction=item.onSelect();onClose();return true;
-            }
-            onClose();return true;
-        }
-        if(menuItems!=null){ MenuLayer l=menuStack.getLast();
-            if(submenuStyle==SubmenuStyle.INLINE&&l.headerItem!=null&&e.x()>=l.x&&e.x()<l.x+l.w&&e.y()>=l.y+5&&e.y()<l.y+27){popSubmenu();return true;}
-            int i=menuRowAt(l,e.x(),e.y()); if(i>=0){activateMenu(i);return true;}
-            for(int d=menuStack.size()-2;d>=0;d--){MenuLayer parentLayer=menuStack.get(d);if(e.x()>=parentLayer.x&&e.x()<parentLayer.x+parentLayer.w&&e.y()>=parentLayer.y&&e.y()<parentLayer.y+parentLayer.h){popSubmenu();return true;}}
-            onClose(); return true;
+        if (menuItems != null) {
+            // Any button outside dismisses, as with the other popups. Inside, only the left button can activate.
+            if (menuLayerAt(e.x(), e.y()) < 0) onClose();
+            else if (e.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) pressMenu(e.x(), e.y());
+            return true;
         }
         if (input!=null) {
             double visible = searchHeight.position();
@@ -1175,8 +1293,19 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         return super.mouseClicked(e,twice);
     }
 
+    @Override public boolean mouseReleased(MouseButtonEvent e) {
+        if (menuItems == null) return super.mouseReleased(e);
+        if (e.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) releaseMenu(e.x(), e.y());
+        return true;
+    }
+
     @Override public boolean mouseScrolled(double mx,double my,double sx,double sy) {
-        if(menuItems!=null){MenuLayer l=menuStack.getLast();if(submenuStyle==SubmenuStyle.SIDE){for(int d=menuStack.size()-1;d>=0;d--){MenuLayer candidate=menuStack.get(d);if(mx>=candidate.x&&mx<candidate.x+candidate.w&&my>=candidate.y&&my<candidate.y+candidate.h){l=candidate;break;}}}int content=10+((submenuStyle==SubmenuStyle.INLINE&&l.headerItem!=null)?29:0);int total=l.entries.stream().mapToInt(this::entryHeight).sum();l.scrollOffset=Math.clamp(l.scrollOffset+(sy<0?-20:20),Math.min(0,l.h-10-content-total),0);return true;}
+        if (menuItems != null) {
+            int d = submenuStyle == SubmenuStyle.SIDE ? menuLayerAt(mx, my) : -1;
+            MenuLayer l = menuStack.get(d >= 0 ? d : activeDepth());
+            scrollMenu(l, l.scrollOffset + (sy < 0 ? -MENU_ROW_H : MENU_ROW_H));
+            return true;
+        }
         first = Math.clamp(first+(sy<0?1:-1),0,Math.max(0,matches.size()-rows()));
         layout();
         return true;
@@ -1184,9 +1313,10 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     @Override public boolean keyPressed(KeyEvent e) {
         if (closing!=0) return true;
-        if(menuItems!=null){MenuLayer l=menuStack.getLast(); if(e.key()==com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE||e.isLeft()){if(menuStack.size()>1)popSubmenu();else onClose();return true;}
-            if(e.isUp()||e.isDown()){int next=l.highlight;for(int n=0;n<l.entries.size();n++){next=Math.floorMod(next+(e.isUp()?-1:1),l.entries.size());if(l.entries.get(next).enabled()&&!l.entries.get(next).isSeparator())break;}l.highlight=next;return true;}
-            if(e.isRight()||e.isSelection()){activateMenu(l.highlight);return true;} return true;}
+        if (menuItems != null) {
+            menuKey(e);
+            return true;
+        }
         if (kind==Kind.DIALOG) return super.keyPressed(e);
         if (input!=null && !completion.isEmpty() && input.getCursorPosition()==query.length()
                 && (e.isRight() || e.key()==com.mojang.blaze3d.platform.InputConstants.KEY_TAB)) {
@@ -1211,11 +1341,47 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         return super.keyPressed(e);
     }
 
+    private void menuKey(KeyEvent e) {
+        int depth = activeDepth();
+        MenuLayer l = menuStack.get(depth);
+        boolean tab = e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_TAB;
+        if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE || e.isLeft()) {
+            if (depth > 0) popSubmenu();
+            else onClose();
+        } else if (e.isUp() || e.isDown() || tab) {
+            boolean back = e.isUp() || (tab && e.hasShiftDown());
+            int next = l.highlight;
+            if (next < 0) next = back ? lastSelectable(l) : firstSelectable(l);
+            else for (int n = 0; n < l.entries.size(); n++) {
+                next = Math.floorMod(next + (back ? -1 : 1), l.entries.size());
+                if (selectable(l, next)) break;
+            }
+            if (!selectable(l, next)) return;
+            l.highlight = next;
+            if (depth == 0 && legacyMenuWidth && next < children().size()) setFocused(children().get(next));
+            int rowTop = rowYOf(l, next), rowBottom = rowTop + entryHeight(l.entries.get(next));
+            if (rowTop < listTop(l)) scrollMenu(l, l.scrollOffset + listTop(l) - rowTop);
+            else if (rowBottom > listBottom(l)) scrollMenu(l, l.scrollOffset + listBottom(l) - rowBottom);
+        } else if (e.isRight() && !e.repeat()) {
+            // Right arrow only enters submenus; plain actions require Enter/Space so navigation cannot misfire them.
+            if (selectable(l, l.highlight) && l.entries.get(l.highlight).isSubmenu()) {
+                activateMenu(depth, l.highlight, true);
+            }
+        } else if (e.isSelection() && !e.repeat()) {
+            // The first row is already highlighted on a keyboard open, so the repeat of the key
+            // that opened the menu must not run it.
+            activateMenu(depth, l.highlight, true);
+        }
+    }
+
     private float closeFrom;
+    public int menuDepth() { return menuItems == null || closing != 0 ? 0 : (int) menuStack.stream().filter(l -> !l.closingSub).count(); }
     public boolean closing() { return closing!=0; }
     @Override public void onClose() {
         if (closing!=0) return;
         if ((grows() || stretches() || morphs() || kind==Kind.SEARCH) && minecraft.getLastInputType().isKeyboard()) {
+            // Report closing()/menuDepth() correctly to callers that still hold this popup.
+            closing = System.nanoTime();
             if (anchor instanceof GlassButton button) button.motion.popupReturned(false);
             minecraft.gui.setScreen(parent);
             if (picked>=0) action.accept(picked);

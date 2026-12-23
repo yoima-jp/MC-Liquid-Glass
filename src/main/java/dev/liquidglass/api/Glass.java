@@ -268,8 +268,12 @@ public final class Glass {
     }
 
     static void panel(GuiGraphicsExtractor gui,int width,int height,float radius,float frost) {
-        gui.nextStratum();
-        surface(gui,0,0,width,height,GlassQuad.PANEL,1,0,1-frost,0,radius,0);
+        panel(gui,width,height,radius,frost,1,true);
+    }
+
+    static void panel(GuiGraphicsExtractor gui,int width,int height,float radius,float frost,float alpha,boolean nextStratum) {
+        if (nextStratum) gui.nextStratum();
+        surface(gui,0,0,width,height,GlassQuad.PANEL,alpha,0,1-frost,0,radius,0);
     }
 
     static void lens(GuiGraphicsExtractor gui,double cx,double cy,double width,double height,double open,double bud,float highlight,
