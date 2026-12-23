@@ -24,7 +24,6 @@ abstract class MenuDriver {
     @Unique private int frames;
     @Unique private long biomeStarted;
     @Unique private MouseButtonEvent drag;
-    @Unique private String menuPick = "";
     @Unique private AbstractWidget subtitles;
     @Unique private net.minecraft.client.gui.components.Checkbox probeCheck;
     @Unique private int probeCheckW, probeCheckH;
@@ -375,100 +374,108 @@ abstract class MenuDriver {
                 mc.gui.screen().onClose();
             }
             case 810 -> {
-                var parent=mc.gui.screen();
+                // Open the F8 gallery screen and scroll down so the real Menu (Side) / Menu (Inline) cells are visible.
                 dev.liquidglass.api.Glass.setDefaultFont(dev.liquidglass.api.Glass.resourceFont(
                     net.minecraft.resources.Identifier.fromNamespaceAndPath("liquidglass_ui","apple_sans")));
-                var anchor=new dev.liquidglass.api.GlassButton(mc.getWindow().getGuiScaledWidth()/2-110,42,140,24,
-                    net.minecraft.network.chat.Component.literal("メニュー"),()->{});
-                dev.liquidglass.api.GlassPopup.openMenu(parent,anchor,nestedEntries(),dev.liquidglass.api.GlassPopup.SubmenuStyle.SIDE);
+                mc.keyboardHandler.keyPress(mc.getWindow().handle(), 1, new KeyEvent(InputConstants.KEY_F8, 0, 0, false));
             }
-            case 811 -> {
+            case 814 -> {
+                var screen = mc.gui.screen();
+                if (screen.children().size() < 30) throw new AssertionError("Gallery did not open with menu cells");
+                for (int i = 0; i < 6; i++) screen.mouseScrolled(320, 180, 0, -1);
+            }
+            case 818 -> {
+                var screen = mc.gui.screen();
+                var sideBtn = (AbstractWidget) screen.children().get(28);
+                Shots.record("galleryMenuSide", 0, 190, 640, 420);
+                var click = move(mc, sideBtn.getX() + sideBtn.getWidth() / 2, sideBtn.getY() + sideBtn.getHeight() / 2);
+                screen.mouseClicked(click, false);
+                screen.mouseReleased(click);
+            }
+            case 819 -> {
                 if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup) || popup.menuDepth()!=1)
                     throw new AssertionError("SIDE root depth");
             }
-            case 822 -> {
+            case 832 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 if(popup.menuDepth()!=1) throw new AssertionError("SIDE root depth");
-                int x=mc.getWindow().getGuiScaledWidth()/2-40;
+                int x = 54, gameModeY = 164, diffY = 184;
                 // Neither a right click nor a left press dragged off its row may activate anything.
-                move(mc,x,105);
-                var right=new MouseButtonEvent(x,105,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT,0));
-                popup.mouseClicked(right,false);
+                move(mc, x, gameModeY);
+                var right=new MouseButtonEvent(x, gameModeY, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+                popup.mouseClicked(right, false);
                 popup.mouseReleased(right);
                 if(popup.menuDepth()!=1) throw new AssertionError("Right click activated a menu row");
-                popup.mouseClicked(move(mc,x,105),false);
+                popup.mouseClicked(move(mc, x, gameModeY), false);
                 if(popup.menuDepth()!=1) throw new AssertionError("Menu row activated before release");
-                popup.mouseReleased(move(mc,x,125));
+                popup.mouseReleased(move(mc, x, diffY));
                 if(popup.menuDepth()!=1) throw new AssertionError("Dragging off a menu row did not cancel it");
-                click(mc,popup,x,105);
+                click(mc, popup, x, gameModeY);
             }
-            case 836 -> {
+            case 846 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 if(popup.menuDepth()!=2) throw new AssertionError("SIDE submenu depth");
                 Shots.request="nestedMenuSide";
             }
-            case 837 -> {
+            case 850 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
-                click(mc,popup,mc.getWindow().getGuiScaledWidth()/2-40,125);
+                click(mc, popup, 54, 184);
                 if(popup.menuDepth()!=2) throw new AssertionError("SIDE sibling submenu depth");
             }
-            case 846 -> {
-                // The difficulty submenu starts at y=110, so its fourth row is 173..193. The game mode submenu
-                // ends at 156: this click only picks "ハード" when the sibling really replaced it.
-                menuPick="";
-                click(mc,(dev.liquidglass.api.GlassPopup)mc.gui.screen(),mc.getWindow().getGuiScaledWidth()/2+40,183);
+            case 864 -> {
+                // The difficulty submenu starts at y=171 (4th row "ハード" is 234..254); game mode ends at 217.
+                // Clicking y=244 only activates and starts closing the menu if the sibling really replaced it.
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                click(mc, popup, 154, 244);
+                if (!popup.closing()) throw new AssertionError("SIDE sibling submenu did not switch to difficulty/ハード");
             }
-            case 851 -> {
-                if(!menuPick.equals("ハード")) throw new AssertionError("SIDE sibling submenu did not switch, picked '"+menuPick+"'");
+            case 872 -> {
+                var screen = mc.gui.screen();
+                var inlineBtn = (AbstractWidget) screen.children().get(29);
+                Shots.record("galleryMenuInline", 220, 190, 560, 420);
+                var click = move(mc, inlineBtn.getX() + inlineBtn.getWidth() / 2, inlineBtn.getY() + inlineBtn.getHeight() / 2);
+                screen.mouseClicked(click, false);
+                screen.mouseReleased(click);
             }
-            case 852 -> {
-                dev.liquidglass.api.Glass.setDefaultFont(dev.liquidglass.api.Glass.resourceFont(
-                    net.minecraft.resources.Identifier.fromNamespaceAndPath("liquidglass_ui","apple_sans")));
-                var parent=mc.gui.screen();
-                var anchor=new dev.liquidglass.api.GlassButton(mc.getWindow().getGuiScaledWidth()/2-110,42,140,24,net.minecraft.network.chat.Component.literal("メニュー"),()->{});
-                dev.liquidglass.api.GlassPopup.openMenu(parent,anchor,nestedEntries(),dev.liquidglass.api.GlassPopup.SubmenuStyle.INLINE);
-            }
-            case 853 -> {
+            case 873 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 if(popup.menuDepth()!=1) throw new AssertionError("INLINE root depth");
             }
-            case 868 -> Shots.request="nestedMenuRoot";
-            case 869 -> {
+            case 886 -> Shots.request="nestedMenuRoot";
+            case 888 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
-                click(mc,popup,mc.getWindow().getGuiScaledWidth()/2-40,105);
+                click(mc, popup, 210, 164);
             }
-            case 884 -> {
+            case 904 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 if(popup.menuDepth()!=2) throw new AssertionError("INLINE submenu depth");
                 Shots.request="nestedMenuInline";
             }
-            case 885 -> {
+            case 908 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
-                // Root y=70, submenu y=94, so its header row is 97..117. The visible strip of the parent ends at 94.
-                click(mc,popup,mc.getWindow().getGuiScaledWidth()/2-70,107);
+                // Root y=131, submenu y=155, so its header row is 158..178.
+                click(mc, popup, 210, 168);
             }
-            case 900 -> {
+            case 922 -> {
                 if(!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup p) || p.menuDepth()!=1)
                     throw new AssertionError("Submenu header did not return to root");
+                // Click outside to record the smooth closing animation, then verify immediate keyboard close too.
+                p.mouseClicked(move(mc, 500, 100), false);
+            }
+            case 930 -> {
+                var screen = mc.gui.screen();
+                var inlineBtn = (AbstractWidget) screen.children().get(29);
                 mc.setLastInputType(InputType.KEYBOARD_TAB);
+                inlineBtn.keyPressed(space);
+                inlineBtn.keyReleased(space);
+                if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup p) || p.menuDepth()!=1)
+                    throw new AssertionError("Keyboard open failed on gallery inline menu");
                 p.onClose();
                 if(mc.gui.screen()==p || p.menuDepth()!=0) throw new AssertionError("Keyboard close left the menu open");
                 dev.liquidglass.api.Glass.setDefaultFont(null);
             }
-            case 920 -> mc.stop();
+            case 940 -> mc.stop();
         }
-    }
-
-    @Unique private java.util.List<dev.liquidglass.api.GlassMenuItem> nestedEntries() {
-        var modes=java.util.List.of(dev.liquidglass.api.GlassMenuItem.action("サバイバル",()->{}).withChecked(true),
-            dev.liquidglass.api.GlassMenuItem.action("クリエイティブ",()->{}),dev.liquidglass.api.GlassMenuItem.action("スペクテイター",()->{}));
-        var difficulty=java.util.List.of(dev.liquidglass.api.GlassMenuItem.action("ピースフル",()->{}),
-            dev.liquidglass.api.GlassMenuItem.action("イージー",()->{}),dev.liquidglass.api.GlassMenuItem.action("ノーマル",()->{}).withChecked(true),
-            dev.liquidglass.api.GlassMenuItem.action("ハード",()->menuPick="ハード"));
-        return java.util.List.of(dev.liquidglass.api.GlassMenuItem.action("ワールドを開く",()->{}),
-            dev.liquidglass.api.GlassMenuItem.submenu("ゲームモード",modes),dev.liquidglass.api.GlassMenuItem.submenu("難易度",difficulty),
-            dev.liquidglass.api.GlassMenuItem.action("バックアップ",()->{}),dev.liquidglass.api.GlassMenuItem.separator(),
-            dev.liquidglass.api.GlassMenuItem.action("削除",()->{}).withDestructive(true));
     }
 
     @Unique private void gallery(Minecraft mc) {
@@ -905,7 +912,8 @@ abstract class MenuDriver {
             var screen=mc.gui.screen();
             if (t==56 || t==62 || t==68) {
                 if (t==56) {
-                    var bar=(dev.liquidglass.api.GlassTabBar)screen.children().get(28);
+                    var bar = screen.children().stream().filter(dev.liquidglass.api.GlassTabBar.class::isInstance)
+                        .map(dev.liquidglass.api.GlassTabBar.class::cast).findFirst().orElseThrow();
                     drag=move(mc,bar.getRight()-16,bar.getY()+16);
                     screen.mouseClicked(drag,false);
                     screen.mouseReleased(drag);
@@ -927,7 +935,8 @@ abstract class MenuDriver {
                 return;
             }
             if (screen instanceof dev.liquidglass.api.GlassPopup) return;
-            var bar=(dev.liquidglass.api.GlassTabBar)screen.children().get(28);
+            var bar = screen.children().stream().filter(dev.liquidglass.api.GlassTabBar.class::isInstance)
+                        .map(dev.liquidglass.api.GlassTabBar.class::cast).findFirst().orElseThrow();
             if (t==0) {
                 // Bottom-pinned tab bar must be visible at initial scroll=0 and anchored to the screen bottom.
                 if (!bar.isVisible() || bar.getY()!=screen.height-dev.liquidglass.api.GlassTabBar.DEFAULT_BOTTOM_MARGIN-dev.liquidglass.api.GlassTabBar.DEFAULT_HEIGHT)
