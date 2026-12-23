@@ -96,6 +96,49 @@ abstract class MenuDriver {
         return true;
     }
 
+    /** How far the glass of a layer is currently pulled out of place, in GUI units. */
+    @Unique private double pulled(dev.liquidglass.api.GlassPopup popup, int depth) {
+        try {
+            var stack = dev.liquidglass.api.GlassPopup.class.getDeclaredField("menuStack");
+            stack.setAccessible(true);
+            Object layer = ((java.util.List<?>) stack.get(popup)).get(depth);
+            double[] at = new double[2];
+            for (int i = 0; i < 2; i++) {
+                var field = layer.getClass().getDeclaredField(i == 0 ? "pullX" : "pullY");
+                field.setAccessible(true);
+                var position = dev.liquidglass.api.GlassLens.class.getDeclaredMethod("position");
+                position.setAccessible(true);
+                at[i] = (double) position.invoke(field.get(layer));
+            }
+            return Math.hypot(at[0], at[1]);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("GlassPopup menu layout changed", e);
+        }
+    }
+
+    /** Like a real drag: Minecraft reports mouseMoved first and then mouseDragged. */
+    @Unique private void dragTo(Minecraft mc, dev.liquidglass.api.GlassPopup popup, int x, int y) {
+        double fromX = drag.x(), fromY = drag.y();
+        drag = hover(mc, popup, x, y);
+        popup.mouseDragged(drag, x - fromX, y - fromY);
+    }
+
+    /** Pulls the held panel around the grab point: out diagonally, across to the other side, and back out again. */
+    @Unique private void wiggle(Minecraft mc, dev.liquidglass.api.GlassPopup popup, int grabX, int grabY, int step) {
+        int[][] path = {{14, 10}, {38, 28}, {64, 44}, {20, 40}, {-40, 24}, {-70, 0}, {-20, -20}, {50, -30}, {90, 20}, {110, 60}};
+        dragTo(mc, popup, grabX + path[step][0], grabY + path[step][1]);
+    }
+
+    /** Repeats the current step until the pull has built up or died away. Springs run on rendered frames, not ticks. */
+    @Unique private boolean awaitPull(dev.liquidglass.api.GlassPopup popup, int depth, boolean out, String when) {
+        double at = pulled(popup, depth);
+        if (out ? at > 4 : at == 0) return true;
+        if (System.nanoTime() - hoveredAt >= 2_000_000_000L)
+            throw new AssertionError("Panel " + when + ": pulled by " + at);
+        frames--;
+        return false;
+    }
+
     @Inject(method = "tick", at = @At("TAIL"))
     private void drive(CallbackInfo ci) {
         var mc = (Minecraft)(Object)this;
@@ -337,6 +380,21 @@ abstract class MenuDriver {
                 screen.mouseReleased(click);
             }
             case 662 -> Shots.request = "configThemeMenu";
+            // A single-layer menu gives way too, and letting go far outside of it neither picks a row nor closes it.
+            case 663 -> {
+                var popup = (dev.liquidglass.api.GlassPopup) mc.gui.screen();
+                int[] root = layer(popup, 0);
+                drag = move(mc, root[0] + 40, rowY(root, 0));
+                popup.mouseClicked(drag, false);
+                dragTo(mc, popup, root[0] + 160, rowY(root, 0) + 60);
+            }
+            case 666 -> {
+                var popup = (dev.liquidglass.api.GlassPopup) mc.gui.screen();
+                if (!awaitPull(popup, 0, true, "of the theme menu did not follow the drag")) return;
+                popup.mouseReleased(drag);
+                if (popup.closing()) throw new AssertionError("Releasing a pulled menu outside closed it");
+            }
+            case 667 -> awaitPull((dev.liquidglass.api.GlassPopup) mc.gui.screen(), 0, false, "of the theme menu did not return");
             case 668 -> {
                 // Pick "Light" (index 1) in the open Theme MENU popup.
                 if (mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup popup) {
@@ -534,13 +592,44 @@ abstract class MenuDriver {
                 hover(mc, popup, root[0]+46, rowY(root,2));
             }
             case 889 -> awaitSide((dev.liquidglass.api.GlassPopup)mc.gui.screen(), 2, "after hovering difficulty again");
-            case 898 -> {
+            case 896 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 int[] child=layer(popup,1);
-                click(mc, popup, child[0]+20, rowY(child,3));
-                if (!popup.closing()) throw new AssertionError("Choosing difficulty/ハード did not close the menu");
+                drag=hover(mc, popup, child[0]+30, rowY(child,1));
+                popup.mouseClicked(drag, false);
             }
-            case 906 -> {
+            // Passes over the parent menu for longer than the hover delay, which must not switch anything.
+            case 897, 898, 899, 900, 901, 902, 903, 904, 905, 906 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                int[] child=layer(popup,1);
+                wiggle(mc, popup, child[0]+30, rowY(child,1), frames-897);
+                expectSide(popup, 2, "while pulling the submenu");
+            }
+            case 909 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                if (!awaitPull(popup, 1, true, "SIDE submenu did not follow the drag")) return;
+                popup.mouseReleased(drag);
+                hoveredAt=System.nanoTime();
+                if (popup.closing()) throw new AssertionError("Releasing a pulled submenu closed the menu");
+                expectSide(popup, 2, "after releasing a pulled submenu");
+            }
+            case 920 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                if (!awaitPull(popup, 1, false, "SIDE submenu did not return")) return;
+                expectSide(popup, 2, "after the pulled submenu settled");
+                int[] child=layer(popup,1);
+                click(mc, popup, child[0]+20, rowY(child,3));
+                if (popup.closing()) throw new AssertionError("Choosing difficulty/ハード closed the whole menu");
+                expectSide(popup, -1, "after choosing difficulty/ハード");
+            }
+            case 932 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                if (popup.closing()) throw new AssertionError("Root menu closed after choosing difficulty/ハード");
+                expectSide(popup, -1, "after the chosen submenu retracted");
+                popup.mouseClicked(move(mc, 600, 100), false);
+                if (!popup.closing()) throw new AssertionError("Clicking outside did not close the menu");
+            }
+            case 940 -> {
                 var screen = mc.gui.screen();
                 var inlineBtn = (AbstractWidget) screen.children().get(29);
                 Shots.record("galleryMenuInline", 220, 190, 560, 420);
@@ -548,32 +637,61 @@ abstract class MenuDriver {
                 screen.mouseClicked(click, false);
                 screen.mouseReleased(click);
             }
-            case 907 -> {
+            case 941 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 if(popup.menuDepth()!=1) throw new AssertionError("INLINE root depth");
             }
-            case 920 -> Shots.request="nestedMenuRoot";
-            case 922 -> {
+            case 954 -> Shots.request="nestedMenuRoot";
+            case 956, 994 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 click(mc, popup, 210, 164);
             }
-            case 938 -> {
+            case 970 -> {
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
                 if(popup.menuDepth()!=2) throw new AssertionError("INLINE submenu depth");
                 Shots.request="nestedMenuInline";
             }
-            case 942 -> {
+            case 972 -> {
+                // The header is a target of its own, so this also covers dragging off it.
                 var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
-                // Root y=131, submenu y=155, so its header row is 158..178.
-                click(mc, popup, 210, 168);
+                int[] child=layer(popup,1);
+                drag=hover(mc, popup, child[0]+40, child[1]+13);
+                popup.mouseClicked(drag, false);
             }
-            case 956 -> {
+            case 973, 974, 975, 976, 977, 978, 979, 980, 981, 982 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                int[] child=layer(popup,1);
+                wiggle(mc, popup, child[0]+40, child[1]+13, frames-973);
+            }
+            case 983 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                if (!awaitPull(popup, 1, true, "INLINE sheet did not follow the drag")) return;
+                popup.mouseReleased(drag);
+                hoveredAt=System.nanoTime();
+                if (popup.closing() || popup.menuDepth()!=2) throw new AssertionError("Releasing a pulled sheet closed it");
+            }
+            case 984 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                if (!awaitPull(popup, 1, false, "INLINE sheet did not return")) return;
+                // Rows start below the 27-unit header.
+                int[] child=layer(popup,1);
+                click(mc, popup, child[0]+40, rowY(child,0)+27);
+                if (popup.closing() || popup.menuDepth()!=1)
+                    throw new AssertionError("Choosing game mode/サバイバル did not return to the root: depth="+popup.menuDepth());
+            }
+            case 1006 -> {
+                var popup=(dev.liquidglass.api.GlassPopup)mc.gui.screen();
+                if(popup.menuDepth()!=2) throw new AssertionError("INLINE submenu did not open again");
+                int[] child=layer(popup,1);
+                click(mc, popup, child[0]+40, child[1]+13);
+            }
+            case 1014 -> {
                 if(!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup p) || p.menuDepth()!=1)
                     throw new AssertionError("Submenu header did not return to root");
                 // Click outside to record the smooth closing animation, then verify immediate keyboard close too.
                 p.mouseClicked(move(mc, 500, 100), false);
             }
-            case 964 -> {
+            case 1022 -> {
                 var screen = mc.gui.screen();
                 var inlineBtn = (AbstractWidget) screen.children().get(29);
                 mc.setLastInputType(InputType.KEYBOARD_TAB);
@@ -581,11 +699,19 @@ abstract class MenuDriver {
                 inlineBtn.keyReleased(space);
                 if (!(mc.gui.screen() instanceof dev.liquidglass.api.GlassPopup p) || p.menuDepth()!=1)
                     throw new AssertionError("Keyboard open failed on gallery inline menu");
+                // Choosing in a submenu by key returns to the row that opened it, ready for the next key.
+                p.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, InputConstants.KEYCODE_DOWN, 0, false));
+                for (int i = 0; i < 2; i++) {
+                    p.keyPressed(space);
+                    if (p.menuDepth()!=2) throw new AssertionError("Keyboard submenu open failed");
+                    p.keyPressed(space);
+                    if (p.closing() || p.menuDepth()!=1) throw new AssertionError("Keyboard choice did not return to the root");
+                }
                 p.onClose();
                 if(mc.gui.screen()==p || p.menuDepth()!=0) throw new AssertionError("Keyboard close left the menu open");
                 dev.liquidglass.api.Glass.setDefaultFont(null);
             }
-            case 974 -> mc.stop();
+            case 1032 -> mc.stop();
         }
     }
 

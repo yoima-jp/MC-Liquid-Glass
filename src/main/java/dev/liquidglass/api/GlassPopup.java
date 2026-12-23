@@ -52,13 +52,18 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private MenuLayer pressedLayer;
     private int pressedRow = -1;
     private boolean pressedHeader, pressedParentPop;
+    // The press also grabs the glass, on any part of the panel. Displacement is measured from the grab point rather
+    // than from the panel edge, so the glass already gives way while the pointer is still inside.
+    private boolean pulling;
+    private double grabX, grabY, dragX, dragY;
     // SIDE hover. Long enough to pass over a row without opening it, short enough to feel immediate.
     private static final long HOVER_DELAY_NANOS = 90_000_000L;
     // A pointer resting this long inside the safe triangle has chosen the row under it, not the submenu.
     private static final long AIM_TIMEOUT_NANOS = 280_000_000L;
     private boolean hoverSubmenus = true;
     // NaN until the mouse is used, and again after each key, so a pointer left lying on a row cannot undo keyboard
-    // navigation. NaN fails every bounds check, but stepSideHover still has to skip it: it would clear the highlight.
+    // navigation, and after a cancelled press or a choice in a submenu, so the menu does not change on its own.
+    // NaN fails every bounds check, but stepSideHover still has to skip it: it would clear the highlight.
     private double pointerX = Double.NaN, pointerY = Double.NaN;
     private MenuLayer hoverLayer;
     private int hoverRow;
@@ -76,6 +81,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         // The same kind of spring that carries the root menu, so a submenu swells and settles like the other glass.
         // Its position and speed survive a change of direction, so an interrupted transition never jumps.
         final GlassLens subPace = new GlassLens();
+        final GlassLens pullX = new GlassLens(), pullY = new GlassLens();
         double contentOpacity;
         int x, y, w, h, highlight = -1, scrollOffset;
         boolean hasIcons, closingSub, fullClosing, headerHovered, openedLeft;
@@ -85,6 +91,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             this.parentRowIndex = parentRowIndex;
             // An unplaced GlassLens jumps straight to its first target, which would skip the opening.
             subPace.place(0);
+            pullX.place(0);
+            pullY.place(0);
         }
 
         void step(boolean inline, double dt) {
@@ -388,6 +396,17 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             child.headerHovered = false;
             return;
         }
+        if (depth > 0 && !item.isSubmenu() && !item.keepOpen()) {
+            // Only the submenu goes away, so several settings can be changed without reopening the menu.
+            closeSubmenus(depth, keyboard);
+            // The pointer now rests where the submenu was. A hover left over from before must not open anything there.
+            clearSideHover();
+            // Keys continue from the row that led here. The mouse gets its highlight back when it moves.
+            menuStack.get(depth - 1).highlight = keyboard ? layer.parentRowIndex : -1;
+            // Last, because the action may open another screen or close this menu.
+            if (item.onSelect() != null) item.onSelect().run();
+            return;
+        }
         // Also drops a sibling that is still retracting, so the new layer lands directly above its parent.
         while (menuStack.size() > depth + 1) menuStack.removeLast();
         if (item.isSubmenu()) {
@@ -410,7 +429,7 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
 
     /** Runs every frame as well: both the hover delay and the triangle timeout have to expire under a still pointer. */
     private void stepSideHover(long now) {
-        if (submenuStyle != SubmenuStyle.SIDE || closing != 0 || Double.isNaN(pointerX)
+        if (submenuStyle != SubmenuStyle.SIDE || closing != 0 || pressedLayer != null || Double.isNaN(pointerX)
             || minecraft.getLastInputType().isKeyboard()) return;
         updateSideHover(now, false);
     }
@@ -491,23 +510,32 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private void clearMenuPress() {
         pressedLayer = null;
         pressedRow = -1;
-        pressedHeader = pressedParentPop = false;
+        pressedHeader = pressedParentPop = pulling = false;
     }
 
     private void pressMenu(double mx, double my) {
         clearMenuPress();
         int active = activeDepth(), d = menuLayerAt(mx, my);
-        if (submenuStyle == SubmenuStyle.INLINE && d < active) {
-            pressedLayer = menuStack.get(active);
-            pressedParentPop = true;
-            return;
-        }
+        pressedParentPop = submenuStyle == SubmenuStyle.INLINE && d < active;
         MenuLayer l = menuStack.get(d);
+        // Separators, disabled rows and the padding have nothing to activate, but the glass can still be pulled there.
+        pressedLayer = l;
+        grabX = dragX = mx;
+        grabY = dragY = my;
+        pulling = true;
+        if (pressedParentPop) return;
         int row = menuRowAt(l, mx, my);
         if (overHeader(l, mx, my)) pressedHeader = true;
         else if (selectable(l, row)) pressedRow = row;
-        else return;
-        pressedLayer = l;
+    }
+
+    private void dragMenu(double mx, double my) {
+        if (!pulling) return;
+        dragX = mx;
+        dragY = my;
+        // Hovering is paused while a panel is held. The highlight only tells whether releasing here would activate.
+        pressedLayer.highlight = pressedRow >= 0 && menuRowAt(pressedLayer, mx, my) == pressedRow ? pressedRow : -1;
+        pressedLayer.headerHovered = pressedHeader && overHeader(pressedLayer, mx, my);
     }
 
     private void releaseMenu(double mx, double my) {
@@ -517,21 +545,24 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         // Clear first: the action may run arbitrary code or open another screen.
         clearMenuPress();
         if (pressed == null || closing != 0) return;
+        // A cancelled drag often ends on an unrelated row. Hovering resumes with the next movement, not under a
+        // pointer that merely let go there, or springing back would also switch the submenu.
+        hoverLayer = null;
+        pointerX = pointerY = Double.NaN;
         int active = activeDepth(), d = menuLayerAt(mx, my);
         if (d < 0) return;
         if (parentPop) {
-            if (d < active && menuStack.get(active) == pressed) popSubmenu(false);
+            if (d < active && menuStack.get(d) == pressed) popSubmenu(false);
         } else if (menuStack.get(d) == pressed) {
             if (header) {
                 if (overHeader(pressed, mx, my)) popSubmenu(false);
-            } else if (menuRowAt(pressed, mx, my) == row) {
+            } else if (row >= 0 && menuRowAt(pressed, mx, my) == row) {
+                pointerX = mx;
+                pointerY = my;
+                // A choice in a submenu clears the pointer again.
                 activateMenu(d, row, false);
-                if (submenuStyle == SubmenuStyle.SIDE && hoverSubmenus) {
-                    pointerX = mx;
-                    pointerY = my;
-                    hoverLayer = null;
+                if (submenuStyle == SubmenuStyle.SIDE && hoverSubmenus && !Double.isNaN(pointerX))
                     updateAim(d, row, System.nanoTime(), false);
-                }
             }
         }
     }
@@ -539,10 +570,52 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     /**
      * One layer as drawn this frame. The glass and the text are separate passes, and both must use the same bounds.
      * scale acts about (pivotX, pivotY) on the whole layer; zoom, ride and blur only bring its contents into focus.
+     * stretch and shift are the pull: screen = point * stretch + shift. The bounds already include it, the contents
+     * still have to apply it.
      */
     private record LayerFrame(double left, double top, double right, double bottom, double radius,
                               double frost, double panelAlpha, double contentAlpha,
-                              double pivotX, double pivotY, double scale, double zoom, double ride, double blur) {}
+                              double pivotX, double pivotY, double scale, double zoom, double ride, double blur,
+                              double stretchX, double stretchY, double shiftX, double shiftY) {
+        LayerFrame(double left, double top, double right, double bottom, double radius,
+                   double frost, double panelAlpha, double contentAlpha,
+                   double pivotX, double pivotY, double scale, double zoom, double ride, double blur) {
+            this(left, top, right, bottom, radius, frost, panelAlpha, contentAlpha,
+                pivotX, pivotY, scale, zoom, ride, blur, 1, 1, 0, 0);
+        }
+
+        /** Moves and stretches the finished frame about its centre. The radius stays, so the corners remain round. */
+        LayerFrame pulled(double px, double py, double sx, double sy) {
+            double dx = (left + right) / 2 * (1 - sx) + px, dy = (top + bottom) / 2 * (1 - sy) + py;
+            return new LayerFrame(left * sx + dx, top * sy + dy, right * sx + dx, bottom * sy + dy, radius,
+                frost, panelAlpha, contentAlpha, pivotX, pivotY, scale, zoom, ride, blur, sx, sy, dx, dy);
+        }
+    }
+
+    /** The same soft limit, stretch and rebound as a pulled button, see GlassMotion.pull. */
+    private LayerFrame pull(MenuLayer l, LayerFrame f) {
+        boolean held = pulling && pressedLayer == l && closing == 0 && !l.closingSub;
+        double px = pullAxis(l.pullX, held ? dragX - grabX : 0, l.w, held);
+        double py = pullAxis(l.pullY, held ? dragY - grabY : 0, l.h, held);
+        // At rest the text has to sit exactly on the pixel grid.
+        if (px == 0 && py == 0 && l.pullX.speed() == 0 && l.pullY.speed() == 0) return f;
+        double kx = pullStretch(l.pullX, l.w), ky = pullStretch(l.pullY, l.h);
+        // Growing along one axis thins the other, as if the glass kept its volume.
+        return f.pulled(px, py, kx / Math.sqrt(ky), ky / Math.sqrt(kx));
+    }
+
+    private static double pullAxis(GlassLens spring, double offset, int size, boolean held) {
+        double limit = Math.min(10, 3 + 0.04 * size);
+        double target = offset * 0.30 / (1 + Math.abs(offset) * 0.30 / limit);
+        double at = spring.follow(target, 2 * Math.PI / (held ? 0.20 : 0.46), held ? 0.92 : 0.54);
+        // Too small to see, but enough to keep the text resampled off the pixel grid.
+        if (!held && Math.abs(at) < 0.02 && Math.abs(spring.speed()) < 0.05) spring.place(0);
+        return spring.position();
+    }
+
+    private static double pullStretch(GlassLens spring, int size) {
+        return 1 + Math.min(0.08, 0.35 * Math.abs(spring.position()) / Math.max(size, 1) + 0.00018 * Math.abs(spring.speed()));
+    }
 
     /** Top of the row a submenu grows out of. */
     private double originY(MenuLayer parentLayer, MenuLayer l) {
@@ -605,6 +678,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
                     GlassLens.smooth(0, 0.3, pace.position()), 1, rootAlpha * (1 - 0.55 * cover),
                     l.x + l.w / 2.0, l.y, back, rootZoom, rootRide, rootBlur);
             } else f = inline ? inlineFrame(menuStack.get(d - 1), l, cover) : sideFrame(menuStack.get(d - 1), l);
+            // Applied to the bounds as well, so clipping a covered layer below follows the pulled sheet.
+            f = pull(l, f);
             frames[d] = f;
             if (f.panelAlpha < 0.002) continue;
             double wide = f.right - f.left, tall = f.bottom - f.top;
@@ -658,7 +733,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
         float cx = l.x + l.w / 2f, cy = l.y + l.h / 2f;
         gui.enableScissor(left, top, right, bottom);
         gui.pose().pushMatrix();
-        gui.pose().translate((float) f.pivotX, (float) f.pivotY).scale((float) f.scale)
+        gui.pose().translate((float) f.shiftX, (float) f.shiftY).scale((float) f.stretchX, (float) f.stretchY)
+            .translate((float) f.pivotX, (float) f.pivotY).scale((float) f.scale)
             .translate((float) -f.pivotX, (float) -f.pivotY)
             .translate(cx, cy + (float) f.ride).scale((float) f.zoom).translate(-cx, -cy);
         drawMenuLayerContents(gui, l, alpha, activeLayer);
@@ -1455,6 +1531,8 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     }
 
     @Override public void mouseMoved(double mx,double my) {
+        // Minecraft reports a drag as mouseMoved followed by mouseDragged. A held panel only listens to the latter.
+        if (menuItems != null && pressedLayer != null) return;
         if (menuItems != null && submenuStyle == SubmenuStyle.SIDE) {
             // After a key Minecraft hides the cursor until the mouse has moved 7 units, and only then reports mouse
             // input. Smaller jitter must not take the highlight away from the keyboard.
@@ -1507,6 +1585,12 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
             return true;
         }
         return super.mouseClicked(e,twice);
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy) {
+        if (menuItems == null) return super.mouseDragged(e,dx,dy);
+        if (e.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) dragMenu(e.x(), e.y());
+        return true;
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent e) {
@@ -1594,8 +1678,14 @@ public class GlassPopup extends Screen implements Glass.Styled, Glass.Fonted {
     private float closeFrom;
     public int menuDepth() { return menuItems == null || closing != 0 ? 0 : (int) menuStack.stream().filter(l -> !l.closingSub).count(); }
     public boolean closing() { return closing!=0; }
+    @Override public void removed() {
+        clearMenuPress();
+        super.removed();
+    }
+
     @Override public void onClose() {
         if (closing!=0) return;
+        clearMenuPress();
         if ((grows() || stretches() || morphs() || kind==Kind.SEARCH) && minecraft.getLastInputType().isKeyboard()) {
             // Report closing()/menuDepth() correctly to callers that still hold this popup.
             closing = System.nanoTime();
