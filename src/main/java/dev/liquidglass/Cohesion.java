@@ -10,9 +10,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import org.jetbrains.annotations.ApiStatus;
 
 // A row of four neighbours per button. Only shape and light parameters cross
 // the bus; scene colour and the distance field remain on the GPU.
+/** Internal implementation, not public API. May change without notice; use {@code dev.liquidglass.api} instead. */
+@ApiStatus.Internal
 public final class Cohesion implements AutoCloseable {
     private static final int ROWS = 1024, WIDTH = 16;
     private final GpuTexture texture = RenderSystem.getDevice().createTexture("Glass neighbours",

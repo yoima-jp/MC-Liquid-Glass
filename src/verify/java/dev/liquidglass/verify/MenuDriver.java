@@ -155,6 +155,10 @@ abstract class MenuDriver {
     private void drive(CallbackInfo ci) {
         var mc = (Minecraft)(Object)this;
         if (!mc.isGameLoadFinished() || mc.gui.overlay() != null) return;
+        if (Boolean.getBoolean("liquidglass.icons")) {
+            dev.liquidglass.IconCaptureScreen.tick(mc);
+            return;
+        }
         if (Boolean.getBoolean("liquidglass.recipeBook")) {
             dev.liquidglass.RecipeBookCheck.tick(mc);
             return;

@@ -7,6 +7,13 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Gates liquidglass-ui-compat.mixins.json on the target mods being installed. It cannot tell whether an installed
+ * version still has the internals we hook, so that config is also required: false with defaultRequire: 0 to avoid
+ * mixin-apply crashes on startup (even when modCompat is disabled in config). Runtime linkage changes inside an
+ * already-applied hook can still be bypassed by turning modCompat off. Keep compat mixins out of
+ * liquidglass-ui.mixins.json, whose vanilla targets must fail loudly.
+ */
 public final class LiquidGlassUiMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }

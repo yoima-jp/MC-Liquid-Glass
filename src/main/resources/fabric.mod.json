@@ -4,7 +4,14 @@
   "version": "${version}",
   "name": "Liquid Glass API",
   "description": "GPU-rendered glass components for client mods.",
+  "authors": ["yoima-jp"],
+  "contact": {
+    "homepage": "https://github.com/yoima-jp/MC-Liquid-Glass",
+    "sources": "https://github.com/yoima-jp/MC-Liquid-Glass",
+    "issues": "https://github.com/yoima-jp/MC-Liquid-Glass/issues"
+  },
   "license": "MIT",
+  "icon": "assets/liquidglass/icon.png",
   "environment": "client",
   "mixins": ["liquidglass.mixins.json"],
   "depends": {

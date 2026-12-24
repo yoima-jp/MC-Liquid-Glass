@@ -8,8 +8,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.MouseButtonEvent;
+import org.jetbrains.annotations.ApiStatus;
 
 // Closed-form damped springs from Liquid Glass UI's engine.ts and controls/glass/physics.ts.
+/** Internal implementation, not public API. May change without notice; use {@code dev.liquidglass.api} instead. */
+@ApiStatus.Internal
 public final class GlassMotion {
     private final Spring press = new Spring(), hoverX = new Spring(), hoverY = new Spring(), value = new Spring();
     private final Spring pullX = new Spring(), pullY = new Spring(), grow = new Spring();

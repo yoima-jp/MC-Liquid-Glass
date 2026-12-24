@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
-version = '2.0.0+26.4'
+version = '1.0.0+26.4'
 group = 'dev.liquidglass'
 
 dependencies {
@@ -90,6 +90,11 @@ if (project.hasProperty('verifyGlass')) {
         runDir 'run/verify'
         if (project.hasProperty('verifyGallery')) vmArg '-Dliquidglass.gallery=true'
         if (project.hasProperty('verifyRecipeBook')) vmArg '-Dliquidglass.recipeBook=true'
+        if (project.hasProperty('captureIcons')) {
+            vmArg '-Dliquidglass.icons=true'
+            // Icons are written to the source tree, while the game runs in run/verify.
+            vmArg "-Dliquidglass.projectDir=${projectDir.absolutePath}"
+        }
         programArgs '--width', '1280', '--height', '720'
     }
     tasks.named('runClient') {

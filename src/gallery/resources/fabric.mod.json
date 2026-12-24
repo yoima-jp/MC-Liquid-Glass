@@ -3,8 +3,16 @@
   "id": "liquidglass_test",
   "version": "${version}",
   "name": "Liquid Glass Test",
+  "description": "Interactive gallery screen (F8) for previewing Liquid Glass API components.",
+  "authors": ["yoima-jp"],
+  "contact": {
+    "homepage": "https://github.com/yoima-jp/MC-Liquid-Glass",
+    "sources": "https://github.com/yoima-jp/MC-Liquid-Glass",
+    "issues": "https://github.com/yoima-jp/MC-Liquid-Glass/issues"
+  },
   "license": "MIT",
+  "icon": "assets/liquidglass_test/icon.png",
   "environment": "client",
   "mixins": ["liquidglass-test.mixins.json"],
-  "depends": { "liquidglass": ">=2.0.0", "minecraft": "26.4" }
+  "depends": { "liquidglass": "${version}", "minecraft": "26.4" }
 }

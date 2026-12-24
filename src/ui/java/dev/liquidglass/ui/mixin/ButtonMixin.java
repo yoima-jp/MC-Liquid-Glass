@@ -3,7 +3,6 @@ package dev.liquidglass.ui.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.liquidglass.GlassMotion;
-import dev.liquidglass.api.Glass;
 import dev.liquidglass.ui.CustomGlassButton;
 import dev.liquidglass.ui.GlassButtonHook;
 import dev.liquidglass.ui.GlassUi;
@@ -117,7 +116,7 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
         if (liquidglass$role == DialogRole.NONE && liquidglass$standard && liquidglass$drewLabel && width > height + 8 && !getMessage().getString().isEmpty()) {
             int textW = GlassUi.font().width(getMessage());
             if (textW > width - 6) {
-                Glass.queueTextLens(liquidglass$motion.textLensQuad(1.0f));
+                GlassUi.queueTextLens(liquidglass$motion.textLensQuad(1.0f));
             }
         }
     }

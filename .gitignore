@@ -3,6 +3,8 @@ build/
 run/
 .work/
 reference/
+/comparison/
+/verification/
 node_modules/
 .idea/
 *.iml

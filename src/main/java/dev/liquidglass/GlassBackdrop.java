@@ -11,7 +11,10 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.ApiStatus;
 
+/** Internal implementation, not public API. May change without notice; use {@code dev.liquidglass.api} instead. */
+@ApiStatus.Internal
 public final class GlassBackdrop implements AutoCloseable {
     private static final Identifier FILTER = Identifier.fromNamespaceAndPath("liquidglass", "core/downsample");
     private static final RenderPipeline DOWNSAMPLE = RenderPipeline.builder().withLocation(FILTER)

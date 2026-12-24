@@ -1,0 +1,25 @@
+{
+  "required": false,
+  "package": "dev.liquidglass.ui.mixin.compat",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "sodium.SodiumFlatButtonMixin",
+    "sodium.SodiumCenteredFlatWidgetMixin",
+    "sodium.SodiumControlElementMixin",
+    "sodium.SodiumTickBoxMixin",
+    "sodium.SodiumSearchWidgetMixin",
+    "rso.RsoFlatButtonMixin",
+    "rso.RsoTabButtonMixin",
+    "rso.RsoTextFieldMixin",
+    "rso.RsoOptionRowMixin",
+    "rso.RsoOptionRowAccessor",
+    "rso.RsoBooleanRowMixin",
+    "iris.IrisGuiUtilMixin",
+    "yacl.YaclAbstractWidgetMixin",
+    "yacl.YaclTickBoxMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "plugin": "dev.liquidglass.ui.mixin.LiquidGlassUiMixinPlugin"
+}

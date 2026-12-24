@@ -16,11 +16,14 @@ import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Shared shader primitives and damped springs for the vanilla UI replacement mod.
- * Built solely on top of public API classes (Glass, GlassQuad, GuiAccess) so the API core stays untouched.
+ * Built on the public API (dev.liquidglass.api.*) and on internal classes of the API module (GlassQuad, GuiAccess, ...).
+ * The internals may change without notice, so the UI mod must ship in the same version as the API.
  */
 public final class GlassUi {
     private static final ThreadLocal<Font> VANILLA_GLASS_FONT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> CHECKBOX_EXPLICIT_MAX_WIDTH = new ThreadLocal<>();
+
+    private static final java.util.List<GlassQuad> pendingTextLenses = new java.util.ArrayList<>();
 
     private GlassUi() {}
 
@@ -270,6 +273,28 @@ public final class GlassUi {
         gui.nextStratum();
         surface(gui, x, y, w, h, GlassQuad.SOFTEN, 1, 0, 0, 0, (float) sigma, (float) radius, 0, 0, 0);
         gui.nextStratum();
+    }
+
+    /** Queues a button text-refraction overlay so all buttons share a single foreground copy per screen. */
+    public static void queueTextLens(GlassQuad quad) {
+        if (quad != null && pendingTextLenses.size() < 256) {
+            pendingTextLenses.add(quad);
+        }
+    }
+
+    /** Submits all queued button text-refraction overlays in one foreground stratum pass. */
+    public static void flushTextLenses(GuiGraphicsExtractor gui) {
+        if (pendingTextLenses.isEmpty()) return;
+        gui.nextStratum();
+        var state = ((GuiAccess) gui).liquidglass$state();
+        for (int i = 0; i < pendingTextLenses.size(); i++) {
+            state.addGuiElement(pendingTextLenses.get(i));
+        }
+        pendingTextLenses.clear();
+    }
+
+    public static void clearTextLenses() {
+        pendingTextLenses.clear();
     }
 
     public static boolean isAnchoredByActivePopup(AbstractWidget widget) {

@@ -15,8 +15,11 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix3x2fc;
 
+/** Internal implementation, not public API. May change without notice; use {@code dev.liquidglass.api} instead. */
+@ApiStatus.Internal
 public record GlassQuad(ScreenRectangle rect, Matrix3x2fc pose, ScreenRectangle scissorArea, ScreenRectangle bounds,
                         int mouseX, int mouseY, float fraction, float stretch, float press,
                         float pullX, float pullY, float scaleX, float scaleY,

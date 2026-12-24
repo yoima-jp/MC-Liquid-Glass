@@ -1,7 +1,7 @@
 package dev.liquidglass.ui.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.liquidglass.api.Glass;
+import dev.liquidglass.ui.GlassUi;
 import dev.liquidglass.ui.SearchBoxHook;
 import dev.liquidglass.ui.SearchDropdownOverlay;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -34,7 +34,7 @@ abstract class ScreenMixin {
 
     @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("HEAD"))
     private void liquidglass$clearTextLenses(GuiGraphicsExtractor gui, CallbackInfo ci) {
-        Glass.clearTextLenses();
+        GlassUi.clearTextLenses();
     }
 
     // Flush any text lenses queued during extractBackground (e.g. GlassPopup rendering its parent
@@ -42,13 +42,13 @@ abstract class ScreenMixin {
     @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
     private void liquidglass$flushBackgroundTextLenses(GuiGraphicsExtractor gui, CallbackInfo ci) {
-        Glass.flushTextLenses(gui);
+        GlassUi.flushTextLenses(gui);
     }
 
     @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;extractDeferredElements()V"))
     private void liquidglass$renderSearchDropdown(GuiGraphicsExtractor gui, CallbackInfo ci) {
-        Glass.flushTextLenses(gui);
+        GlassUi.flushTextLenses(gui);
         SearchDropdownOverlay.render(gui, height);
     }
 }

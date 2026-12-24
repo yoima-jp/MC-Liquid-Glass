@@ -11,7 +11,8 @@ import net.minecraft.network.chat.Component;
 
 /** A standalone glass button, independent of the vanilla UI mod. */
 public class GlassButton extends AbstractWidget implements Glass.Fonted {
-    protected final GlassMotion motion = new GlassMotion();
+    // Package-private so the internal GlassMotion type does not leak to subclasses in other mods.
+    final GlassMotion motion = new GlassMotion();
     private final GlassSwap swap = new GlassSwap();
     protected boolean held;
     private final Runnable action;

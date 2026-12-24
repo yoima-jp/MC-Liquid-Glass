@@ -63,6 +63,7 @@ abstract class Capture {
         var mc = Minecraft.getInstance();
         var target = mc.gameRenderer.mainRenderTarget();
         if (!Shots.isolated) Shots.sample(target);
+        dev.liquidglass.IconCaptureScreen.rendered(target);
         if (Shots.name == null) return;
         if (!Shots.isolated) {
             Shots.save(target, "game");

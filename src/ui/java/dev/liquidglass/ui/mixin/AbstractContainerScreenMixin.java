@@ -1,6 +1,6 @@
 package dev.liquidglass.ui.mixin;
 
-import dev.liquidglass.api.Glass;
+import dev.liquidglass.ui.GlassUi;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,6 +16,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class AbstractContainerScreenMixin {
     @Inject(method = "extractCarriedItem", at = @At("HEAD"))
     private void liquidglass$flushBeforeCarriedItem(GuiGraphicsExtractor gui, CallbackInfo ci) {
-        Glass.flushTextLenses(gui);
+        GlassUi.flushTextLenses(gui);
     }
 }

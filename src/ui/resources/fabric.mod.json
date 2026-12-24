@@ -3,13 +3,21 @@
   "id": "liquidglass_ui",
   "version": "${version}",
   "name": "Liquid Glass Minecraft UI",
+  "description": "Restyles Minecraft's vanilla menus and supported mod screens with Liquid Glass.",
+  "authors": ["yoima-jp"],
+  "contact": {
+    "homepage": "https://github.com/yoima-jp/MC-Liquid-Glass",
+    "sources": "https://github.com/yoima-jp/MC-Liquid-Glass",
+    "issues": "https://github.com/yoima-jp/MC-Liquid-Glass/issues"
+  },
   "license": "MIT",
+  "icon": "assets/liquidglass_ui/icon.png",
   "environment": "client",
-  "mixins": ["liquidglass-ui.mixins.json"],
+  "mixins": ["liquidglass-ui.mixins.json", "liquidglass-ui-compat.mixins.json"],
   "entrypoints": {
     "client": ["dev.liquidglass.ui.LiquidGlassUiMod"],
     "modmenu": ["dev.liquidglass.ui.ModMenuIntegration"]
   },
   "suggests": { "modmenu": "*" },
-  "depends": { "liquidglass": ">=2.0.0", "minecraft": "26.4" }
+  "depends": { "liquidglass": "${version}", "minecraft": "26.4" }
 }
