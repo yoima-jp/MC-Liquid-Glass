@@ -9,7 +9,7 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 | JAR | 役割 | 必要な Liquid Glass Mod |
 | --- | --- | --- |
 | liquid-glass-api-2.0.0+26.4.jar | GPU 描画と部品。単独では標準 UI の外観を変えません | なし |
-| liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーションと下部タブバー・検索付きレシピブック、ツールチップ、トースト波紋、スクロールバー、選択枠、確認ダイアログ）。Mod Menu 設定画面および定番 Mod 互換（Sodium / Reese's Sodium Options / Iris / YACL / Cloth Config / Mod Menu）を同梱 | API |
+| liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーションと下部タブバー・検索付きレシピブック、ツールチップ、トースト、スクロールバー、選択枠、確認ダイアログ）。Mod Menu 設定画面および定番 Mod 互換（Sodium / Reese's Sodium Options / Iris / YACL / Cloth Config / Mod Menu）を同梱 | API |
 | liquid-glass-test-2.0.0+26.4.jar | F8 で 28 例 + iOS タブバーの操作画面を開閉 | API |
 
 通常プレイは API と UI、部品の確認だけなら API と Test を使います。3つを同時に入れることもできます。独自のテクスチャを描く一般的なボタンや HUD は置換対象外です（レシピブックの開閉・フィルターボタンは除く）。クリエイティブインベントリのカテゴリタブと検索欄はバニラのまま残します。

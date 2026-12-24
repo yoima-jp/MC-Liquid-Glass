@@ -25,7 +25,6 @@
     "RecipeButtonMixin",
     "OverlayRecipeComponentMixin",
     "TooltipRenderUtilMixin",
-    "ToastInstanceMixin",
     "ToastBackgroundMixin",
     "ScrollAreaMixin",
     "SelectionListMixin",

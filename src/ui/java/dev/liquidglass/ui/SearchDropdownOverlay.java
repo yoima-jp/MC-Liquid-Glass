@@ -65,7 +65,7 @@ public final class SearchDropdownOverlay {
             return;
         }
 
-        dropW = Math.max(boxW, 132);
+        dropW = Math.min(boxW, Math.max(48, gui.guiWidth() - 8));
         dropX = Math.clamp(boxX, 4, Math.max(4, gui.guiWidth() - dropW - 4));
         int belowY = boxY + boxH + 3;
         // Decided for the full height: near the bottom edge the list would otherwise jump above the box while it grows.
@@ -96,12 +96,14 @@ public final class SearchDropdownOverlay {
                 GlassUi.pill(gui, dropX + 3, ry, dropW - 6, ROW_H,
                     GlassUi.lightPanel() ? 0x1c000000 : 0x26ffffff);
             }
-            int catW = activeCategory.isEmpty() ? 0 : font.width(activeCategory) + 8;
+            // Omit the trailing category tag on narrow search fields so the candidate text itself stays legible.
+            boolean showCategory = !activeCategory.isEmpty() && dropW >= 132;
+            int catW = showCategory ? font.width(activeCategory) + 8 : 0;
             int maxTextW = Math.max(24, dropW - 26 - catW);
             var display = Glass.ellipsize(font, activeMatches.get(i), maxTextW);
             gui.text(font, "◆", dropX + 8, ry + 5, GlassUi.panelText(), false);
             gui.text(font, display, dropX + 20, ry + 5, GlassUi.panelText(), false);
-            if (!activeCategory.isEmpty() && dropW - 8 - font.width(activeCategory) > 24 + font.width(display)) {
+            if (showCategory && dropW - 8 - font.width(activeCategory) > 24 + font.width(display)) {
                 gui.text(font, activeCategory, dropX + dropW - 8 - font.width(activeCategory), ry + 5,
                     GlassUi.muted(0xff787878), false);
             }
