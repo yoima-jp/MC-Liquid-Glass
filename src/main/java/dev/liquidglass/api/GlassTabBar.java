@@ -91,6 +91,8 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
     }
 
     private static final double SETTLE = 2*Math.PI/0.4;
+    // The lens travels faster than the bar minimizes. SETTLE stays separate so tuning one leaves the other's timing alone.
+    private static final double TRAVEL = 2*Math.PI/0.32;
     private static final double SCROLL_THRESHOLD = 0.75;
     private static final double OFFSET_EPSILON = 1e-6;
     private enum Part { NONE, TABS, COMPACT, ACTION }
@@ -101,7 +103,7 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
     private final GlassLens bodyPullX = new GlassLens(), bodyPullY = new GlassLens();
     private final GlassLens actionPullX = new GlassLens(), actionPullY = new GlassLens();
     private final GlassLens bodyGrow = new GlassLens(), actionGrow = new GlassLens();
-    private final GlassLens light = new GlassLens(), glow = new GlassLens(), spread = new GlassLens();
+    private final GlassLens light = new GlassLens(), driftY = new GlassLens();
     private List<Tab> tabs;
     private int selected;
     private Action trailingAction;
@@ -111,12 +113,11 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
     private double scrollAccum;
     private double lastScrollOffset = Double.NaN;
     private Boolean pendingMinimized;
-    private boolean minimized, minimizedTouched, dragging, traveling, actionFocused, actionHovered;
+    private boolean minimized, minimizedTouched, dragging, actionFocused, actionHovered;
     private Part pressed = Part.NONE;
     private int pressedTab;
     private double downX, downY, pointerX, pointerY;
     private float lensHitX, lensHitY;
-    private long flashUntil;
 
     public GlassTabBar(int x, int y, int width, List<Tab> tabs, int selected, IntConsumer onSelect) {
         this(x,y,width,DEFAULT_HEIGHT,tabs,selected,onSelect);
@@ -130,6 +131,7 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         center.place(tabFraction(this.selected));
         collapse.place(0);
         lift.place(0);
+        driftY.place(0);
         bodyPress.place(0);
         actionPress.place(0);
     }
@@ -373,11 +375,7 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
                 case ACTION -> { if (hit==Part.ACTION) trailingAction.onPress().run(); }
                 case COMPACT -> { if (hit==Part.COMPACT) setMinimized(false); }
                 case TABS -> {
-                    if (dragging || hit==Part.TABS) {
-                        select(tabAt(layout,event.x()));
-                        flashUntil = System.nanoTime()+50_000_000L;
-                        spread.place(0);
-                    }
+                    if (dragging || hit==Part.TABS) select(tabAt(layout,event.x()));
                 }
                 case NONE -> {}
             }
@@ -417,7 +415,6 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
             } else if (minimized) {
                 setMinimized(false);
             } else {
-                flashUntil = System.nanoTime()+50_000_000L;
                 onSelect.accept(selected);
             }
         } else {
@@ -451,7 +448,14 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
 
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor gui) {
         if (width<=0 || height<=0) return;
-        if (Minecraft.getInstance().gui.screen() instanceof GlassPopup popup && popup.hidesAnchor(this)) return;
+        if (Minecraft.getInstance().gui.screen() instanceof GlassPopup popup && popup.hidesAnchor(this)) {
+            // Reset transient lens state while hidden behind a morphed popup so closing it never resumes stale drift.
+            lift.place(0);
+            driftY.place(0);
+            light.place(0);
+            center.place(tabFraction(selected));
+            return;
+        }
         double compact = Math.clamp(collapse.follow(minimized?1:0,SETTLE,0.85),0,1);
         var layout = layout(compact);
         boolean tabsHeld = isActive() && pressed==Part.TABS;
@@ -482,22 +486,24 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         double end = 0.5/tabs.size();
         boolean tracking = tabsHeld && dragging;
         if (tracking) target = Math.clamp(movedLayout.fraction(pointerX),end,1-end);
-        double position = center.follow(target,tracking?32:SETTLE,tracking?0.90:0.85);
+        double position = center.follow(target,tracking?32:TRAVEL,tracking?0.90:0.88);
         double speed = center.speed()*movedLayout.span();
-        boolean moving = Math.abs(position-target)*movedLayout.span()>0.25 || Math.abs(speed)>4;
-        long now = System.nanoTime();
-        if (traveling && !moving && !tabsHeld && !minimized) {
-            flashUntil = now+50_000_000L;
-            spread.place(0);
-        }
-        traveling = moving;
+        // Use the harmonic oscillator's mechanical energy sqrt(e^2 + (v/omega)^2) as the moving test. Because damping
+        // only dissipates this energy (dE/dt <= 0), once contraction starts after a tap or fast drag release it can never
+        // re-trigger on overshoot, while normal tap switches still overlap landing with final deceleration (~340 ms total).
+        double slotErr = (position-target)*tabs.size();
+        double slotVel = center.speed()*tabs.size();
+        boolean moving = Math.hypot(slotErr,slotVel/TRAVEL)>0.16;
         boolean floating = !minimized && (tabsHeld || moving);
-        // Match iOS 26 _UILiquidLensView: lift promptly with spring overshoot and contract crisply into the resting pill.
-        double open = Math.clamp(lift.follow(floating?1:0,floating?26:22,floating?0.68:0.72),0,1.18);
+        // Match iOS 26.5 _UILiquidLensView: lift crisply, then land nearly critically damped. There is no bounce and no
+        // white bloom on landing, whether it follows a drag, a tap or the keyboard.
+        double open = Math.clamp(lift.follow(floating?1:0,floating?28:30,floating?0.78:0.94),0,1.12);
         double openClamped = Math.min(open,1);
         double flatten = GlassLens.smooth(0.22,0.85,compact);
         double cx = mix(movedLayout.at(Math.clamp(position,end,1-end)),movedLayout.middleX(),flatten);
-        double lensDriftY = tabsHeld ? Math.clamp((pointerY-downY)*0.22,-5,5)*openClamped : 0;
+        // Spring the vertical drift back after release. Dropping it with the pointer would snap the lens in one frame.
+        double targetDriftY = tabsHeld ? Math.clamp((pointerY-downY)*0.22,-5,5) : 0;
+        double lensDriftY = driftY.follow(targetDriftY,tabsHeld?32:30,0.94)*openClamped;
         double cy = movedLayout.middleY();
         double pillWidth = mix(movedLayout.span()/tabs.size(),movedLayout.span(),flatten);
         double pillHeight = movedLayout.height()-2*movedLayout.pad();
@@ -509,9 +515,6 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
             lensHitY = (float)Math.clamp(pointerY-(cy+lensDriftY),-lensHeight/2,lensHeight/2);
         }
         float shine = (float)light.follow(tabsHeld?1:0,22,1);
-        boolean landing = now<flashUntil;
-        float brightness = (float)glow.follow(landing?0.65:0,landing?70:11,1);
-        float reach = (float)spread.follow(landing || brightness>0.004?1:0,10,1);
         float alpha = getAlpha()*(isActive()?1f:0.4f);
         boolean pale = Glass.light();
         // Match the iOS 26 system blue tint (#0088FF light, #2997FF dark) unless overridden.
@@ -523,24 +526,24 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         Glass.withFont(activeFont, () -> drawAction(gui,layout,actionHeld,accent,alpha));
 
         boolean keyboardFocus = isFocused() && !actionFocused && !Minecraft.getInstance().getLastInputType().isMouse();
-        // Keep the resting capsule aligned with the contracting lens so release morphs physically into place rather than
-        // ghost-fading out while a differently sized pill appears underneath.
-        double restMix = 1.0-GlassLens.smooth(0.18,0.72,openClamped);
+        // Hide the resting pill while the lens is lifted, then bloom it inside the contracting bounds. It shares the lens
+        // centre, including the vertical drift, so the two stay concentric until the lens has landed.
+        double restMix = 1.0-GlassLens.smooth(0.12,0.65,openClamped);
         double settleW = mix(pillWidth,lensWidth,openClamped);
         double settleH = mix(pillHeight,lensHeight,openClamped);
         int restingPill = pale ? 0x20000000 : 0x2cffffff;
         double pillStrength = alpha*restMix*(1-flatten)*(keyboardFocus?1.4:1.0);
         if (pillStrength>0.004) {
-            pill(gui,cx,cy+lensDriftY*(1-restMix),settleW,settleH,opacity(restingPill,pillStrength));
+            pill(gui,cx,cy+lensDriftY,settleW,settleH,opacity(restingPill,pillStrength));
         }
         Glass.withFont(activeFont, () -> drawContents(gui,activeFont,movedLayout,flatten,cx,lensWidth,accent,alpha,pale));
-        // glass.fsh flattens tabBarLens refraction, bevel and rim smoothly with open -> 0, so keep the lens opaque as it
-        // contracts and only drop the pass once it has landed on the resting capsule.
-        double lensActivity = Math.max(openClamped,brightness*0.4);
-        float lensAlpha = !minimized && lensActivity>0.004 && flatten<0.995
-            ? (float)(GlassLens.smooth(0.0,0.06,lensActivity)*(1-flatten)) : 0f;
+        // In glass.fsh every tabBarLens effect, including its shadow, reaches zero at open == 0. Keeping the pass active
+        // while minimized lets scroll-triggered collapse contract and fade smoothly with (1 - flatten) instead of popping off.
+        float lensAlpha = openClamped>0.004 && flatten<0.995
+            ? (float)(GlassLens.smooth(0.0,0.02,openClamped)*(1-flatten)) : 0f;
         if (lensAlpha*alpha>0.004) {
-            Glass.tabBarLens(gui,cx,cy+lensDriftY,lensWidth,lensHeight,openClamped,lensHitX,lensHitY,shine,brightness,reach,lensAlpha*alpha);
+            Glass.tabBarLens(gui,cx,cy+lensDriftY,lensWidth,lensHeight,openClamped,lensHitX,lensHitY,
+                shine*(float)openClamped,0f,0f,lensAlpha*alpha);
         }
         handleCursor(gui);
     }

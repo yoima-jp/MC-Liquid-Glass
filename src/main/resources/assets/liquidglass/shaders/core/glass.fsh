@@ -514,6 +514,9 @@ void main() {
     float ambient = 1.0 - smoothstep(-10.0, soft * 1.5, dropShape(local - vec2(0, off * 1.6), halfLens, radius,drop));
     float fade = smoothstep(-0.1, 0.9, ny) * 0.92 + 0.08;
     float shadow = (tight + ambient) * mix(0.066, 0.12, pc) * fade * smoothstep(-4.0, 14.0, dist);
+    // GlassTabBar drops this pass once the lens lands. Every term must reach the
+    // untouched framebuffer at pc == 0, or its removal shows as a pop.
+    if (tabBarLens) shadow *= pc;
     if (pane) {
         float softEdge = box(q-vec2(0,7),halfSize,min(hit.x,min(halfSize.x,halfSize.y)));
         float ambientCard = 0.20*(1.0-smoothstep(-8.0,23.0,softEdge));
@@ -547,7 +550,7 @@ void main() {
     float edge = 1.0 - smoothstep(0.0, bevel * 0.35, -dist);
     float halfSpan = min(14.0 / unit, min(halfLens.x, halfLens.y));
     vec2 bend = -dir * lensBend(dist, halfSpan) * style.z;
-    bend *= mix(0.06, 1.0, clear);
+    bend *= mix(tabBarLens ? 0.0 : 0.06, 1.0, clear);
     // Keep the wider fold from splitting thin lettering into RGB stripes.
     vec2 split = bend * (strongRefraction != 0 ? 0.012 : 0.042) * clear;
     vec3 glass;
