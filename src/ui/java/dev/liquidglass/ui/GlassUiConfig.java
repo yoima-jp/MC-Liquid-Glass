@@ -27,7 +27,7 @@ public final class GlassUiConfig {
     public String fontId = "";
     public boolean replaceButtons = true, replaceInputs = true, replaceTooltips = true, replaceToasts = true, modCompat = true;
     /** Scrolls the recipe book behind its category bar instead of splitting it into pages. */
-    public boolean recipeBookScroll;
+    public boolean recipeBookScroll = true;
     private static String cachedId;
     private static Font cachedFont;
     private GlassUiConfig() {}
@@ -62,7 +62,7 @@ public final class GlassUiConfig {
         if (!id.equals(cachedId)) { cachedId = id; cachedFont = null; if (!id.isEmpty()) try { cachedFont = Glass.resourceFont(Identifier.parse(id)); } catch (RuntimeException e) { LOGGER.warn("Invalid Liquid Glass font id: {}", id); } }
         Glass.setDefaultFont(cachedFont);
     }
-    public void resetDefaults() { mode=GlassStyle.Mode.CLEAR; tint=.15f; refraction=1; shadow=1; strongRefraction=false; fontId=""; replaceButtons=true; replaceInputs=true; replaceTooltips=true; replaceToasts=true; modCompat=true; recipeBookScroll=false; apply(); }
+    public void resetDefaults() { mode=GlassStyle.Mode.CLEAR; tint=.15f; refraction=1; shadow=1; strongRefraction=false; fontId=""; replaceButtons=true; replaceInputs=true; replaceTooltips=true; replaceToasts=true; modCompat=true; recipeBookScroll=true; apply(); }
     public void setModeWithRecommendedTint(GlassStyle.Mode next) { mode=next; tint=next==GlassStyle.Mode.CLEAR?.15f:.60f; }
     public static boolean buttonsEnabled() { return get().replaceButtons; }
     public static boolean recipeBookScrollEnabled() { return get().recipeBookScroll; }

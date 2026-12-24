@@ -318,7 +318,7 @@ public final class RecipeBookCheck {
             }
             case 620 -> {
                 config("replaceButtons", true);
-                config("recipeBookScroll", false);
+                config("recipeBookScroll", true);
                 System.out.println("Recipe book verified");
                 mc.stop();
             }

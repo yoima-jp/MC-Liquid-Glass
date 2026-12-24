@@ -380,16 +380,16 @@ abstract class MenuDriver {
             case 624 -> Shots.request = "configTabAnim";
             case 638 -> Shots.request = "configModules";
             case 642 -> {
-                // Turns recipe book scrolling on and leaves it on: the discard at 756 has to restore it.
+                // Turns recipe book scrolling off and leaves it off: the discard at 756 has to restore it.
                 var toggle = (AbstractWidget) mc.gui.screen().children().stream().filter(AbstractWidget.class::isInstance)
                     .map(AbstractWidget.class::cast)
                     .filter(w -> w.getMessage().equals(Component.translatable("liquidglass_ui.recipe_book_scroll")))
                     .findFirst().orElseThrow(() -> new AssertionError("The recipe book scroll setting is missing"));
-                if (recipeBookScroll()) throw new AssertionError("Recipe book scrolling is not off by default");
+                if (!recipeBookScroll()) throw new AssertionError("Recipe book scrolling is not on by default");
                 var click = move(mc, toggle.getX() + toggle.getWidth() - 14, toggle.getY() + toggle.getHeight() / 2);
                 mc.gui.screen().mouseClicked(click, false);
                 mc.gui.screen().mouseReleased(click);
-                if (!recipeBookScroll()) throw new AssertionError("The recipe book scroll setting did not turn on");
+                if (recipeBookScroll()) throw new AssertionError("The recipe book scroll setting did not turn off");
             }
             case 644 -> {
                 // Switch back to Appearance tab and open the Theme MENU popup.
@@ -482,7 +482,7 @@ abstract class MenuDriver {
                 if (dev.liquidglass.api.Glass.defaultStyle().mode() != dev.liquidglass.api.GlassStyle.Mode.CLEAR) {
                     throw new AssertionError("Discard did not restore CLEAR mode, got " + dev.liquidglass.api.Glass.defaultStyle().mode());
                 }
-                if (recipeBookScroll()) throw new AssertionError("Discard did not restore recipe book scrolling");
+                if (!recipeBookScroll()) throw new AssertionError("Discard did not restore recipe book scrolling");
                 // Reopen config screen and test Reset confirmation dialog.
                 try {
                     Class<?> cls = Class.forName("dev.liquidglass.ui.GlassConfigScreen");
