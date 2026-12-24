@@ -1440,6 +1440,11 @@ abstract class MenuDriver {
         }
         if (t==22) {
             expectDialog(mc,2,0);
+            var body = dialogLines(mc);
+            // Font#split broke at the space inside the name, the only one in the Japanese sentence.
+            if (body.stream().anyMatch(line -> line.endsWith("「New")) || body.stream().noneMatch(line -> line.contains("「New World」")))
+                throw new AssertionError("World name is broken across lines: "+body);
+            expectWrapping(mc);
             Shots.request="confirmDeleteDialog";
         }
         if (t==32) {
@@ -1459,6 +1464,7 @@ abstract class MenuDriver {
         }
         if (t==52) {
             expectDialog(mc,3,1);
+            dialogLines(mc);
             Shots.request="backupConfirmDialog";
         }
         if (t==62) {
@@ -1473,6 +1479,7 @@ abstract class MenuDriver {
         if (t==66) mc.gui.setScreen(new net.minecraft.client.gui.screens.multiplayer.SafetyScreen(dialogParent));
         if (t==82) {
             expectDialog(mc,2,1);
+            dialogLines(mc);
             Shots.request="safetyDialog";
         }
         if (t==86) {
@@ -1537,6 +1544,79 @@ abstract class MenuDriver {
             return;
         }
         throw new AssertionError("No dialog button "+label.getString());
+    }
+
+    /** Returns the wrapped message of the dialog after checking that no text was lost and no break space is left. */
+    @Unique private java.util.List<String> dialogLines(Minecraft mc) {
+        try {
+            var type = Class.forName("dev.liquidglass.ui.GlassDialogText");
+            var widget = (AbstractWidget)mc.gui.screen().children().stream().filter(type::isInstance).findFirst().orElseThrow();
+            var field = type.getDeclaredField("lines");
+            field.setAccessible(true);
+            var result = new java.util.ArrayList<String>();
+            for (Object line : (java.util.List<?>)field.get(widget)) result.add(plain((net.minecraft.util.FormattedCharSequence)line));
+            String all = net.minecraft.util.StringDecomposer.getPlainText(widget.getMessage());
+            if (!String.join("",result).replaceAll("\\s","").equals(all.replaceAll("\\s","")))
+                throw new AssertionError("Dialog text changed while wrapping: "+result);
+            for (String line : result) if (!line.equals(line.strip())) throw new AssertionError("Stray space in line: "+result);
+            return result;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Dialog text changed", e);
+        }
+    }
+
+    @Unique private static String plain(net.minecraft.util.FormattedCharSequence line) {
+        var text = new StringBuilder();
+        line.accept((position, style, codePoint) -> { text.appendCodePoint(codePoint); return true; });
+        return text.toString();
+    }
+
+    /** Cases that vanilla's own dialogs do not cover. */
+    @Unique private void expectWrapping(Minecraft mc) {
+        try {
+            var wrap = Class.forName("dev.liquidglass.ui.GlassDialogText").getDeclaredMethod("wrapLines",
+                net.minecraft.client.gui.Font.class, net.minecraft.network.chat.FormattedText.class, int.class);
+            wrap.setAccessible(true);
+            java.util.function.BiFunction<Component,Integer,java.util.List<net.minecraft.util.FormattedCharSequence>> split = (text, width) -> {
+                try {
+                    @SuppressWarnings("unchecked") var lines = (java.util.List<net.minecraft.util.FormattedCharSequence>)wrap.invoke(null,mc.font,text,width);
+                    return lines;
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            };
+            // Plain English has to wrap exactly as in vanilla.
+            var english = Component.literal("Your world will be lost forever! Please make a backup before you continue, "
+                + "because it cannot be opened in an older version again.\n\nAre you sure?");
+            for (int width : new int[]{90,150,232}) {
+                var lines = split.apply(english,width).stream().map(MenuDriver::plain).toList();
+                var vanilla = mc.font.split(english,width).stream().map(MenuDriver::plain).toList();
+                if (!lines.equals(vanilla)) throw new AssertionError("English wraps as "+lines+" instead of "+vanilla);
+            }
+            var breaks = split.apply(Component.literal("a\r\n\r\n  b\n"),100).stream().map(MenuDriver::plain).toList();
+            if (!breaks.equals(java.util.List.of("a","","  b",""))) throw new AssertionError("Hard line breaks: "+breaks);
+
+            // Styles survive component boundaries, § codes and forced breaks; surrogate pairs stay whole.
+            var styled = Component.literal("§cred§r ").append(Component.literal("😀日本😀wwwwwwwwwwwwwwwwwwwwwwww").withStyle(net.minecraft.ChatFormatting.BOLD));
+            for (int width : new int[]{-1,0,40}) {
+                var text = new StringBuilder();
+                for (var line : split.apply(styled,width)) {
+                    if (width>0 && mc.font.width(line)>width) throw new AssertionError("Line is wider than "+width+": "+plain(line));
+                    line.accept((position, style, codePoint) -> {
+                        // The space after §r is neither red nor bold, and is dropped only where a line ends.
+                        if (codePoint==' ') return true;
+                        boolean red = style.getColor()!=null && style.getColor().equals(net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.RED));
+                        boolean first = text.length()<3;
+                        if (red!=first || style.isBold()==first) throw new AssertionError("Wrong style at "+text);
+                        text.appendCodePoint(codePoint);
+                        return true;
+                    });
+                }
+                if (!text.toString().equals("red😀日本😀wwwwwwwwwwwwwwwwwwwwwwww")) throw new AssertionError("Forced breaks changed the text: "+text);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Dialog text changed", e);
+        }
     }
 
     /** Checks parent, widget counts, and that every widget lies inside the pane without touching another one. */

@@ -181,7 +181,7 @@ public final class GlassDialogUi {
         w = Math.min(limit, natural);
         int inner = w - 2 * PAD;
 
-        title = font.split(screen.getTitle(), inner);
+        title = GlassDialogText.wrapLines(font, screen.getTitle(), inner);
         int head = PAD + title.size() * GlassDialogText.LINE;
         int fixed = 0;
         for (AbstractWidget image : images) fixed += image.getHeight() + 6;
