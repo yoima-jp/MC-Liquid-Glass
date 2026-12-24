@@ -25,7 +25,7 @@ public final class SearchDropdownOverlay {
     private static int boxX, boxY, boxW, boxH;
     private static int dropX, dropY, dropW, dropH;
     private static int lastMouseX = Integer.MIN_VALUE, lastMouseY = Integer.MIN_VALUE;
-    private static boolean drawnThisFrame;
+    private static boolean drawnThisFrame, above;
 
     private SearchDropdownOverlay() {}
 
@@ -68,7 +68,9 @@ public final class SearchDropdownOverlay {
         dropW = Math.max(boxW, 132);
         dropX = Math.clamp(boxX, 4, Math.max(4, gui.guiWidth() - dropW - 4));
         int belowY = boxY + boxH + 3;
-        dropY = (belowY + visibleH <= screenHeight - 4) ? belowY : Math.max(4, boxY - visibleH - 3);
+        // Decided for the full height: near the bottom edge the list would otherwise jump above the box while it grows.
+        if (open) above = belowY + Math.max(targetH, visibleH) > screenHeight - 4;
+        dropY = above ? Math.max(4, boxY - visibleH - 3) : belowY;
         dropH = visibleH;
 
         gui.nextStratum();

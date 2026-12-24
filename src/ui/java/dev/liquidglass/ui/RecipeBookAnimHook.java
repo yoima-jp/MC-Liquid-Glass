@@ -13,4 +13,6 @@ public interface RecipeBookAnimHook {
     boolean liquidglass$isClosing();
     boolean liquidglass$isAnimating();
     void liquidglass$finishClosingImmediately();
+    /** Clears the search and brings the category tabs back. Returns false when there was no search to leave. */
+    boolean liquidglass$exitSearch();
 }

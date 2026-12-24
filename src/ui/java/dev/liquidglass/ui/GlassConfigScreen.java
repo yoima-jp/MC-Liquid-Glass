@@ -37,21 +37,24 @@ public final class GlassConfigScreen extends Screen {
     private record Row(AbstractWidget widget, int offsetY, int height, Component leftLabel, boolean menuRight) {}
     private record Snapshot(GlassStyle.Mode mode, float tint, float refraction, float shadow, boolean strongRefraction,
                            String fontId, boolean replaceButtons, boolean replaceInputs, boolean replaceTooltips,
-                           boolean replaceToasts, boolean modCompat) {
+                           boolean replaceToasts, boolean modCompat, boolean recipeBookScroll) {
         static Snapshot capture(GlassUiConfig c) {
             return new Snapshot(c.mode, c.tint, c.refraction, c.shadow, c.strongRefraction, c.fontId,
-                c.replaceButtons, c.replaceInputs, c.replaceTooltips, c.replaceToasts, c.modCompat);
+                c.replaceButtons, c.replaceInputs, c.replaceTooltips, c.replaceToasts, c.modCompat,
+                c.recipeBookScroll);
         }
         boolean matches(GlassUiConfig c) {
             return mode == c.mode && Math.abs(tint - c.tint) <= 0.0005f && Math.abs(refraction - c.refraction) <= 0.0005f
                 && Math.abs(shadow - c.shadow) <= 0.0005f && strongRefraction == c.strongRefraction
                 && fontId.equals(c.fontId) && replaceButtons == c.replaceButtons && replaceInputs == c.replaceInputs
-                && replaceTooltips == c.replaceTooltips && replaceToasts == c.replaceToasts && modCompat == c.modCompat;
+                && replaceTooltips == c.replaceTooltips && replaceToasts == c.replaceToasts && modCompat == c.modCompat
+                && recipeBookScroll == c.recipeBookScroll;
         }
         void restore(GlassUiConfig c) {
             c.mode = mode; c.tint = tint; c.refraction = refraction; c.shadow = shadow; c.strongRefraction = strongRefraction;
             c.fontId = fontId; c.replaceButtons = replaceButtons; c.replaceInputs = replaceInputs;
             c.replaceTooltips = replaceTooltips; c.replaceToasts = replaceToasts; c.modCompat = modCompat;
+            c.recipeBookScroll = recipeBookScroll;
             c.apply();
         }
     }
@@ -226,6 +229,12 @@ public final class GlassConfigScreen extends Screen {
         } else {
             addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.buttons", c.replaceButtons, v -> {
                 c.replaceButtons = v;
+                c.apply();
+            }), y, 20, null, false);
+            y += 30;
+
+            addRow(toggle(x, viewportTop + y, inner, "liquidglass_ui.recipe_book_scroll", c.recipeBookScroll, v -> {
+                c.recipeBookScroll = v;
                 c.apply();
             }), y, 20, null, false);
             y += 30;

@@ -353,7 +353,7 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
                 gui.enableScissor(endX, textY - 2, maxRight, textY + 11);
                 int cw = font.width(completion);
                 GlassUi.pill(gui, endX, textY - 1, cw + 2, 11, GlassUi.light() ? 0x24000000 : 0x28ffffff);
-                gui.text(font, completion, endX + 1, textY, GlassUi.fieldMuted(0xffcfcfcf), false);
+                gui.text(font, completion, endX + 1, textY, GlassUi.fieldMuted(0xff666d7a), false);
                 gui.disableScissor();
             }
         }

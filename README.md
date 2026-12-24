@@ -9,7 +9,7 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 | JAR | 役割 | 必要な Liquid Glass Mod |
 | --- | --- | --- |
 | liquid-glass-api-2.0.0+26.4.jar | GPU 描画と部品。単独では標準 UI の外観を変えません | なし |
-| liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーション付きレシピブック、ツールチップ、トースト波紋、スクロールバー、選択枠、確認ダイアログ）。Mod Menu 設定画面および定番 Mod 互換（Sodium / Reese's Sodium Options / Iris / YACL / Cloth Config / Mod Menu）を同梱 | API |
+| liquid-glass-ui-2.0.0+26.4.jar | 標準 UI 全体を Liquid Glass 化（ボタン、スライダー、チェックボックス、ON/OFF スイッチ、選択肢の Tabs / Select 自動切替、タブバー、液滴クリア入力欄・検索サジェスト、Menu 風アニメーションと下部タブバー・検索付きレシピブック、ツールチップ、トースト波紋、スクロールバー、選択枠、確認ダイアログ）。Mod Menu 設定画面および定番 Mod 互換（Sodium / Reese's Sodium Options / Iris / YACL / Cloth Config / Mod Menu）を同梱 | API |
 | liquid-glass-test-2.0.0+26.4.jar | F8 で 28 例 + iOS タブバーの操作画面を開閉 | API |
 
 通常プレイは API と UI、部品の確認だけなら API と Test を使います。3つを同時に入れることもできます。独自のテクスチャを描く一般的なボタンや HUD は置換対象外です（レシピブックの開閉・フィルターボタンは除く）。クリエイティブインベントリのカテゴリタブと検索欄はバニラのまま残します。
@@ -19,7 +19,16 @@ Minecraft Java Edition 26.4、Java 25、Fabric Loader 0.20.1 以上、Fabric API
 `liquid-glass-ui` と **Mod Menu** を一緒に導入すると、Mod Menu の設定ボタンから Liquid Glass の設定画面を開けます。設定は「保存」またはリセット確定時に `config/liquid-glass-ui.json` へ保存され、起動時に復元されます。
 
 - **外観**: テーマ（Clear / Light / Dark）、濃さ（Tint）、屈折（Refraction）、影（Shadow）、強い屈折、フォント（標準 / M PLUS 1p / Uniform / Alt、または JSON で任意の `namespace:font` 指定）
-- **UI / Mod**: ボタン・操作、入力欄・検索、ツールチップ、トースト、Mod 互換の個別 ON/OFF
+- **UI / Mod**: ボタン・操作、レシピブックのスクロール、入力欄・検索、ツールチップ、トースト、Mod 互換の個別 ON/OFF
+
+### レシピブック
+
+カテゴリは左側のタブではなく、パネル下部の `GlassTabBar` で切り替えます。クリック、ドラッグ、左右キーで選択でき、アイコンにカーソルを合わせるとカテゴリ名を表示します。
+
+- 検索はタブバー右側の虫眼鏡ボタン、またはチャットキー（標準は T）で開きます。タブは左の丸いボタンに縮み、入力欄が下部に広がります。検索対象は全カテゴリです。左の丸いボタンか Esc で検索を消去し、元のカテゴリへ戻ります。
+- 標準は 4 行 × 5 列（1 ページ 20 個）のページ切り替えです。ページ送りはパネル上部にあります。
+- 設定の「レシピブックのスクロール」を ON にすると、全レシピを縦にスクロールする表示になります。レシピはタブバーの背後を通り、下へスクロールするとタブバーが丸く縮みます。上へ戻すか、丸いボタンを押すと広がります。
+- 「ボタン・操作」を OFF にすると、標準の左側タブ、上部の検索欄、下部のページ送りに戻ります。
 
 ### 確認・警告ダイアログ
 
@@ -192,12 +201,15 @@ git clone https://github.com/bilalgursen/liquid-glass.git reference
 git -C reference checkout --detach ce60ac1563d41a28db965233eeb793e6608b7774
 npm ci --prefix verification
 .\gradlew.bat runClient -PverifyGlass
+.\gradlew.bat runClient -PverifyGlass -PverifyRecipeBook
 node verification/compare.mjs
 .\gradlew.bat runClient -PverifyGlass -PverifyGallery -PwithoutUi
 node verification/compare.mjs --gallery
 node verification/gallery.mjs
 .\gradlew.bat clean build
 ```
+
+`-PverifyRecipeBook` はレシピブック専用の検証です。`run/verify` に使い捨てのワールドを作り、全レシピを解禁して、ページ、スクロール、標準の各表示の操作を確認します。
 
 撮影時は 1280×720、GUI スケール 2、日本語。ゲーム画面を保存した次のフレームで、ガラス以降の文字やアイコンを除外し、描画直前の背景と描画後のガラスを保存します。この同一フレームの背景に、元リポジトリの React 部品を同じ位置とサイズで描画します。ゲーム画面と比較用フレームにはパノラマの移動分の差があります。
 

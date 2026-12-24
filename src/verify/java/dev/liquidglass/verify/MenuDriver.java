@@ -143,10 +143,22 @@ abstract class MenuDriver {
         return false;
     }
 
+    @Unique private boolean recipeBookScroll() {
+        try {
+            return (boolean) Class.forName("dev.liquidglass.ui.GlassUiConfig").getMethod("recipeBookScrollEnabled").invoke(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("GlassUiConfig changed", e);
+        }
+    }
+
     @Inject(method = "tick", at = @At("TAIL"))
     private void drive(CallbackInfo ci) {
         var mc = (Minecraft)(Object)this;
         if (!mc.isGameLoadFinished() || mc.gui.overlay() != null) return;
+        if (Boolean.getBoolean("liquidglass.recipeBook")) {
+            dev.liquidglass.RecipeBookCheck.tick(mc);
+            return;
+        }
         if (frames == 0 && !(mc.gui.screen() instanceof TitleScreen)) mc.gui.setScreen(new TitleScreen());
         if (Boolean.getBoolean("liquidglass.gallery")) {
             gallery(mc);
@@ -367,6 +379,18 @@ abstract class MenuDriver {
             }
             case 624 -> Shots.request = "configTabAnim";
             case 638 -> Shots.request = "configModules";
+            case 642 -> {
+                // Turns recipe book scrolling on and leaves it on: the discard at 756 has to restore it.
+                var toggle = (AbstractWidget) mc.gui.screen().children().stream().filter(AbstractWidget.class::isInstance)
+                    .map(AbstractWidget.class::cast)
+                    .filter(w -> w.getMessage().equals(Component.translatable("liquidglass_ui.recipe_book_scroll")))
+                    .findFirst().orElseThrow(() -> new AssertionError("The recipe book scroll setting is missing"));
+                if (recipeBookScroll()) throw new AssertionError("Recipe book scrolling is not off by default");
+                var click = move(mc, toggle.getX() + toggle.getWidth() - 14, toggle.getY() + toggle.getHeight() / 2);
+                mc.gui.screen().mouseClicked(click, false);
+                mc.gui.screen().mouseReleased(click);
+                if (!recipeBookScroll()) throw new AssertionError("The recipe book scroll setting did not turn on");
+            }
             case 644 -> {
                 // Switch back to Appearance tab and open the Theme MENU popup.
                 var screen = mc.gui.screen();
@@ -458,6 +482,7 @@ abstract class MenuDriver {
                 if (dev.liquidglass.api.Glass.defaultStyle().mode() != dev.liquidglass.api.GlassStyle.Mode.CLEAR) {
                     throw new AssertionError("Discard did not restore CLEAR mode, got " + dev.liquidglass.api.Glass.defaultStyle().mode());
                 }
+                if (recipeBookScroll()) throw new AssertionError("Discard did not restore recipe book scrolling");
                 // Reopen config screen and test Reset confirmation dialog.
                 try {
                     Class<?> cls = Class.forName("dev.liquidglass.ui.GlassConfigScreen");

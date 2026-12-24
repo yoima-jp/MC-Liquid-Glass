@@ -19,6 +19,7 @@
     "AbstractRecipeBookScreenMixin",
     "InventoryScreenMixin",
     "RecipeBookComponentMixin",
+    "RecipeBookPageMixin",
     "ImageButtonMixin",
     "ItemTabButtonMixin",
     "RecipeButtonMixin",

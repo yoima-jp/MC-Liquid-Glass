@@ -8,7 +8,9 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
+import net.minecraft.client.gui.screens.recipebook.OverlayRecipeComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -21,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Slides the crafting/inventory container smoothly with a damped spring in sync with the
@@ -118,12 +121,35 @@ abstract class AbstractRecipeBookScreenMixin<T extends RecipeBookMenu> extends A
         }
     }
 
+    // Before vanilla, which hides the whole book on narrow windows. The variants overlay closes first.
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void liquidglass$escLeavesSearch(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        if (event.isEscape() && recipeBookComponent instanceof RecipeBookAnimHook hook && hook.liquidglass$isEffectivelyOpen()
+            && !liquidglass$variantsOpen() && hook.liquidglass$exitSearch()) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Unique
+    private boolean liquidglass$variantsOpen() {
+        return recipeBookComponent.children().stream()
+            .anyMatch(child -> child instanceof OverlayRecipeComponent overlay && overlay.isVisible());
+    }
+
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (recipeBookComponent.isVisible() && recipeBookComponent.mouseReleased(event)) {
             return true;
         }
         return super.mouseReleased(event);
+    }
+
+    // Screen offers the wheel only to the first child under the pointer. On narrow windows that can be a slot
+    // covered by the recipe book.
+    @Override
+    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        return recipeBookComponent.isVisible() && recipeBookComponent.mouseScrolled(x, y, scrollX, scrollY)
+            || super.mouseScrolled(x, y, scrollX, scrollY);
     }
 
     @Override

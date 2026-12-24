@@ -89,6 +89,7 @@ if (project.hasProperty('verifyGlass')) {
     loom.runs.client {
         runDir 'run/verify'
         if (project.hasProperty('verifyGallery')) vmArg '-Dliquidglass.gallery=true'
+        if (project.hasProperty('verifyRecipeBook')) vmArg '-Dliquidglass.recipeBook=true'
         programArgs '--width', '1280', '--height', '720'
     }
     tasks.named('runClient') {
