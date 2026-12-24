@@ -637,7 +637,7 @@ void main() {
             glass+=vec3(readScene(uv+dispersion).r,readScene(uv).g,readScene(uv-dispersion).b)/3.0;
         }
     }
-    float top = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * 0.18 * clear + 0.02;
+    float top = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * 0.18 * clear + (tabBarLens ? 0.02 * clear : 0.02);
     glass *= pow(1.0 - vec3(1.0, 1.0, 0.72) * top, vec3(1.0 / 2.2));
     if (field) glass = mix(glass, vec3(DARK ? 0.0 : 1.0), CLEAR ? style.y : 0.74);
     else if (!isSlider && !controlLens && !lens && !badge) glass = mix(glass, vec3(DARK?0.0:1.0), style.y);
@@ -664,7 +664,7 @@ void main() {
     float studio = right * right * fall * 0.9 + down * down * 0.2 + left * left * 0.55;
     float rim = mix(studio, facing * facing * 0.9 + away * away * 0.55, lean);
     float fresnel = pow(clamp(1.0 - normal.z, 0.0, 1.0), 6.0);
-    float shine = line * rim * 0.55 * mix(0.04, 1.0, clear) + fresnel * mix(right, facing, lean) * 0.02;
+    float shine = line * rim * 0.55 * mix(tabBarLens ? 0.0 : 0.04, 1.0, clear) + fresnel * mix(right, facing, lean) * 0.02 * (tabBarLens ? clear : 1.0);
     if (capsule) shine += line * (0.12 + 0.16 * up);
     float back = mix(left, away, lean);
     if (isSlider || controlLens) {
@@ -702,7 +702,7 @@ void main() {
             float much = max(max(abs(diff.r), abs(diff.g)), abs(diff.b));
             vec3 hue = diff / max(much, 0.0001);
             float band = (1.0 - into) * 0.7 * smoothstep(0.0, rimW * 1.8, -dist);
-            float mirror = max(line, band) * min(much, 1.0) * (tab ? pc : 1.0);
+            float mirror = max(line, band) * min(much, 1.0) * ((tab || tabBarLens) ? pc : 1.0);
             glass *= 1.0 - max(-hue, 0.0) * mirror * 0.65;
             glass += max(clamp(under + hue, 0.0, 1.0) - glass, 0.0) * mirror;
         }

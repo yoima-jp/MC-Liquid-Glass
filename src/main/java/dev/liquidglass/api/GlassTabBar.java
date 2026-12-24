@@ -372,7 +372,13 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
             switch (capture) {
                 case ACTION -> { if (hit==Part.ACTION) trailingAction.onPress().run(); }
                 case COMPACT -> { if (hit==Part.COMPACT) setMinimized(false); }
-                case TABS -> { if (dragging || hit==Part.TABS) select(tabAt(layout,event.x())); }
+                case TABS -> {
+                    if (dragging || hit==Part.TABS) {
+                        select(tabAt(layout,event.x()));
+                        flashUntil = System.nanoTime()+50_000_000L;
+                        spread.place(0);
+                    }
+                }
                 case NONE -> {}
             }
         }
@@ -486,8 +492,8 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         }
         traveling = moving;
         boolean floating = !minimized && (tabsHeld || moving);
-        // Match iOS 26 _UILiquidLensView: lift promptly with spring overshoot so the active lens visibly exceeds the bar platter.
-        double open = Math.clamp(lift.follow(floating?1:0,floating?26:16,floating?0.68:0.78),0,1.18);
+        // Match iOS 26 _UILiquidLensView: lift promptly with spring overshoot and contract crisply into the resting pill.
+        double open = Math.clamp(lift.follow(floating?1:0,floating?26:22,floating?0.68:0.72),0,1.18);
         double openClamped = Math.min(open,1);
         double flatten = GlassLens.smooth(0.22,0.85,compact);
         double cx = mix(movedLayout.at(Math.clamp(position,end,1-end)),movedLayout.middleX(),flatten);
@@ -516,15 +522,23 @@ public class GlassTabBar extends AbstractWidget implements Glass.Fonted {
         var activeFont = font();
         Glass.withFont(activeFont, () -> drawAction(gui,layout,actionHeld,accent,alpha));
 
-        float lensAlpha = (float)(Math.max(openClamped,brightness*0.2)*(1-flatten));
         boolean keyboardFocus = isFocused() && !actionFocused && !Minecraft.getInstance().getLastInputType().isMouse();
-        // Resting iOS 26 selection pill is a neutral translucent capsule inside the platter and disappears when minimized.
-        int restingPill = pale ? 0x16000000 : 0x28ffffff;
-        double pillStrength = alpha*(1-lensAlpha)*(1-flatten)*(keyboardFocus?1.5:1.0);
+        // Keep the resting capsule aligned with the contracting lens so release morphs physically into place rather than
+        // ghost-fading out while a differently sized pill appears underneath.
+        double restMix = 1.0-GlassLens.smooth(0.18,0.72,openClamped);
+        double settleW = mix(pillWidth,lensWidth,openClamped);
+        double settleH = mix(pillHeight,lensHeight,openClamped);
+        int restingPill = pale ? 0x20000000 : 0x2cffffff;
+        double pillStrength = alpha*restMix*(1-flatten)*(keyboardFocus?1.4:1.0);
         if (pillStrength>0.004) {
-            pill(gui,cx,cy,pillWidth,pillHeight,opacity(restingPill,pillStrength));
+            pill(gui,cx,cy+lensDriftY*(1-restMix),settleW,settleH,opacity(restingPill,pillStrength));
         }
         Glass.withFont(activeFont, () -> drawContents(gui,activeFont,movedLayout,flatten,cx,lensWidth,accent,alpha,pale));
+        // glass.fsh flattens tabBarLens refraction, bevel and rim smoothly with open -> 0, so keep the lens opaque as it
+        // contracts and only drop the pass once it has landed on the resting capsule.
+        double lensActivity = Math.max(openClamped,brightness*0.4);
+        float lensAlpha = !minimized && lensActivity>0.004 && flatten<0.995
+            ? (float)(GlassLens.smooth(0.0,0.06,lensActivity)*(1-flatten)) : 0f;
         if (lensAlpha*alpha>0.004) {
             Glass.tabBarLens(gui,cx,cy+lensDriftY,lensWidth,lensHeight,openClamped,lensHitX,lensHitY,shine,brightness,reach,lensAlpha*alpha);
         }
