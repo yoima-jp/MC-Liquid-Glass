@@ -13,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.TextCursorUtils;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -301,11 +302,19 @@ abstract class EditBoxMixin extends AbstractWidget implements SearchBoxHook {
             int cx = x + width - Math.min(20, height) / 2;
             GlassUi.centered(gui, font, "×", cx, y + (height - 8) / 2, color);
         }
+    }
 
-        if (isFocused()) {
-            int rightMargin = apart ? Math.min(24, height + 4) : 8;
-            gui.fill(x + 8, y + height - 2, Math.max(x + 12, x + width - rightMargin), y + height - 1, 0xaa76d0ff);
+    @Redirect(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/gui/components/TextCursorUtils;extractAppendCursor(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIIZ)V"))
+    private void liquidglass$verticalCaret(GuiGraphicsExtractor gui, Font font, int x, int y, int color, boolean shadow) {
+        if (!GlassUiConfig.inputsEnabled() || liquidglass$isGlassInput()
+            || (!bordered && !liquidglass$isSearch())
+            || Minecraft.getInstance().gui.screen() instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) {
+            TextCursorUtils.extractAppendCursor(gui, font, x, y, color, shadow);
+            return;
         }
+        // Replace vanilla's "_" append glyph with a blinking vertical caret matching native desktop/iOS inputs.
+        TextCursorUtils.extractInsertCursor(gui, x, y, color, font.lineHeight + 1);
     }
 
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
