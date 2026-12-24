@@ -33,6 +33,7 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
     @Unique private boolean liquidglass$drewLabel;
     @Unique private MouseButtonEvent liquidglass$press;
     @Unique private int liquidglass$pressReleases;
+    @Unique private DialogRole liquidglass$role = DialogRole.NONE;
 
     protected ButtonMixin(int x, int y, int width, int height, Component message) {
         super(x, y, width, height, message);
@@ -59,6 +60,30 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
         return liquidglass$press != null;
     }
 
+    @Override
+    public void liquidglass$setDialogRole(DialogRole role) {
+        liquidglass$role = role;
+    }
+
+    /** The capsule of GlassPopup.Kind.DIALOG. Its label is coloured in liquidglass$contents. */
+    @Unique
+    private void liquidglass$capsule(GuiGraphicsExtractor gui) {
+        boolean quiet = liquidglass$role == DialogRole.QUIET;
+        int alpha = quiet ? !active ? 14 : isHighlighted() ? 38 : 26 : active ? 255 : 110;
+        int rgb = switch (liquidglass$role) {
+            case SOLID -> GlassUi.dark() ? 0x0091ff : 0x0088ff;
+            case DESTRUCTIVE -> GlassUi.dark() ? 0xff453a : 0xe53935;
+            default -> GlassUi.panelInk();
+        };
+        int shrink = liquidglass$isPressed() ? 2 : 0;
+        GlassUi.pill(gui, getX() + shrink, getY(), getWidth() - 2 * shrink, getHeight(), Math.round(alpha * this.alpha) << 24 | rgb);
+        // Solid capsules do not change on hover, so keyboard focus needs a mark of its own.
+        if (active && isHighlighted() && Minecraft.getInstance().getLastInputType().isKeyboard()) {
+            GlassUi.pill(gui, getX() + getWidth() / 2 - 10, getY() + getHeight() - 5, 20, 2,
+                Math.round(255 * this.alpha) << 24 | (quiet ? 0x0088ff : 0xffffff));
+        }
+    }
+
     @Unique
     private boolean liquidglass$isCustomControl() {
         return this instanceof CustomGlassButton custom && custom.liquidglass$handlesOwnControl();
@@ -67,7 +92,10 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
     @WrapMethod(method = "extractDefaultLabel")
     private void liquidglass$drawDefaultLabel(ActiveTextCollector collector, Operation<Void> original) {
         liquidglass$drewLabel = true;
-        if (liquidglass$standard) {
+        if (liquidglass$role != DialogRole.NONE && liquidglass$standard) {
+            // Vanilla's margin of 2 would let a long scrolling label run over the round ends.
+            extractScrollingStringOverContents(collector, getMessage(), 8);
+        } else if (liquidglass$standard) {
             GlassUi.withVanillaGlassFont(() -> original.call(collector));
         } else {
             original.call(collector);
@@ -80,11 +108,13 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
         liquidglass$standard = false;
         liquidglass$drewLabel = false;
         gui.pose().pushMatrix();
-        original.call(gui);
+        if (liquidglass$role == DialogRole.NONE) original.call(gui);
+        else GlassUi.withDialogText(liquidglass$role == DialogRole.QUIET ? GlassUi.panelInk() : 0xffffff, false,
+            () -> GlassUi.withVanillaGlassFont(() -> original.call(gui)));
         gui.pose().popMatrix();
         // Only apply horizontal edge refraction to buttons that actually rendered an overflowing
         // text label (excludes icon-only buttons like Language / Accessibility / Recipe Book).
-        if (liquidglass$standard && liquidglass$drewLabel && width > height + 8 && !getMessage().getString().isEmpty()) {
+        if (liquidglass$role == DialogRole.NONE && liquidglass$standard && liquidglass$drewLabel && width > height + 8 && !getMessage().getString().isEmpty()) {
             int textW = GlassUi.font().width(getMessage());
             if (textW > width - 6) {
                 Glass.queueTextLens(liquidglass$motion.textLensQuad(1.0f));
@@ -135,6 +165,7 @@ abstract class ButtonMixin extends AbstractWidget.WithInactiveMessage implements
                                      int x, int y, int width, int height, int color) {
         if (!dev.liquidglass.ui.GlassUiConfig.buttonsEnabled()) { gui.blitSprite(pipeline, sprite, x, y, width, height, color); return; }
         liquidglass$standard = true;
+        if (liquidglass$role != DialogRole.NONE) { liquidglass$capsule(gui); return; }
         liquidglass$motion.draw(gui, this, sprite.getPath().equals("widget/button_highlighted"), liquidglass$isPressed(), -1);
     }
 }

@@ -13,6 +13,8 @@ import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,6 +30,8 @@ abstract class MenuDriver {
     @Unique private AbstractWidget subtitles;
     @Unique private net.minecraft.client.gui.components.Checkbox probeCheck;
     @Unique private int probeCheckW, probeCheckH;
+    @Unique private net.minecraft.client.gui.screens.Screen dialogParent;
+    @Unique private Boolean dialogAnswer;
     @Unique private final KeyEvent space = new KeyEvent(InputConstants.KEY_SPACE, InputConstants.KEYCODE_SPACE, 0, false);
 
     @Unique private MouseButtonEvent move(Minecraft mc, int x, int y) {
@@ -711,7 +715,7 @@ abstract class MenuDriver {
                 if(mc.gui.screen()==p || p.menuDepth()!=0) throw new AssertionError("Keyboard close left the menu open");
                 dev.liquidglass.api.Glass.setDefaultFont(null);
             }
-            case 1032 -> mc.stop();
+            default -> { if (frames>=1032) dialogs(mc, frames-1032); }
         }
     }
 
@@ -1403,5 +1407,164 @@ abstract class MenuDriver {
         }
         if (tick==575) Shots.request="styleSamples";
         if (tick==582) mc.stop();
+    }
+
+    /**
+     * Real vanilla confirmation screens, shown as glass dialogs by the UI module. This source set is compiled without
+     * that module, so its classes are reached by name.
+     */
+    @Unique private void dialogs(Minecraft mc, int t) {
+        if (t==0) {
+            if (!uiPresent()) { mc.stop(); return; }
+            // These need an account or a report to open. Loading them at least proves that their mixins apply.
+            for (String name : new String[]{"reporting.DiscardReportWarningScreen", "friends.FriendsListConfirmScreen"}) {
+                try {
+                    if (!Class.forName("dev.liquidglass.ui.DialogScreenHook").isAssignableFrom(Class.forName("net.minecraft.client.gui.screens."+name)))
+                        throw new AssertionError(name+" is not a glass dialog");
+                } catch (ClassNotFoundException e) {
+                    throw new AssertionError(e);
+                }
+            }
+            mc.gui.setScreen(new TitleScreen());
+            dialogParent = new OptionsScreen(mc.gui.screen(), mc.options);
+            mc.gui.setScreen(dialogParent);
+        }
+        if (t==6) {
+            move(mc,4,4);
+            mc.gui.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(yes -> {
+                dialogAnswer = yes;
+                mc.gui.setScreen(dialogParent);
+            }, Component.translatable("selectWorld.deleteQuestion"),
+                Component.translatable("selectWorld.deleteWarning", "New World"),
+                Component.translatable("selectWorld.deleteButton"), CommonComponents.GUI_CANCEL));
+        }
+        if (t==22) {
+            expectDialog(mc,2,0);
+            Shots.request="confirmDeleteDialog";
+        }
+        if (t==32) {
+            clickDialog(mc,CommonComponents.GUI_CANCEL);
+            if (!Boolean.FALSE.equals(dialogAnswer)) throw new AssertionError("Cancel answered "+dialogAnswer);
+            if (mc.gui.screen()!=dialogParent) throw new AssertionError("Cancel did not return to the parent screen");
+        }
+        if (t==36) {
+            move(mc,4,4);
+            dialogAnswer=null;
+            mc.gui.setScreen(new net.minecraft.client.gui.screens.BackupConfirmScreen(() -> {
+                dialogAnswer = false;
+                mc.gui.setScreen(dialogParent);
+            }, (backup, eraseCache) -> { throw new AssertionError("Backup dialog proceeded"); },
+                Component.translatable("selectWorld.backupQuestion.snapshot"),
+                Component.translatable("selectWorld.backupWarning.snapshot", "26.3", "26.4"), true));
+        }
+        if (t==52) {
+            expectDialog(mc,3,1);
+            Shots.request="backupConfirmDialog";
+        }
+        if (t==62) {
+            var check = dialogWidgets(mc,net.minecraft.client.gui.components.Checkbox.class).getFirst();
+            clickAt(mc,check.getX()+6,check.getY()+check.getHeight()/2);
+            if (!check.selected()) throw new AssertionError("Checkbox in the backup dialog did not toggle");
+            mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE,0,0,false));
+            if (!Boolean.FALSE.equals(dialogAnswer) || mc.gui.screen()!=dialogParent)
+                throw new AssertionError("Esc did not cancel the backup dialog");
+        }
+        // The remaining kinds, each opened from the previous one: they must all keep the same parent.
+        if (t==66) mc.gui.setScreen(new net.minecraft.client.gui.screens.multiplayer.SafetyScreen(dialogParent));
+        if (t==82) {
+            expectDialog(mc,2,1);
+            Shots.request="safetyDialog";
+        }
+        if (t==86) {
+            var check = dialogWidgets(mc,net.minecraft.client.gui.components.Checkbox.class).getFirst();
+            clickAt(mc,check.getX()+6,check.getY()+check.getHeight()/2);
+            move(mc,4,4);
+        }
+        if (t==90) Shots.request="safetyCheckedDialog";
+        if (t==98) mc.gui.setScreen(new net.minecraft.client.gui.screens.worldselection.ConfirmExperimentalFeaturesScreen(
+            java.util.List.of(), yes -> {}));
+        if (t==114) {
+            expectDialog(mc,3,0);
+            Shots.request="experimentalDialog";
+        }
+        if (t==124) mc.gui.setScreen(new net.minecraft.client.gui.screens.AlertScreen(() -> mc.gui.setScreen(dialogParent),
+            Component.translatable("selectWorld.incompatible.title").withColor(-65536),
+            Component.translatable("selectWorld.incompatible.description", "26.5")));
+        if (t==140) {
+            expectDialog(mc,1,0);
+            Shots.request="alertDialog";
+        }
+        if (t==150) mc.gui.setScreen(new net.minecraft.client.gui.components.PopupScreen.Builder(dialogParent,
+                Component.translatable("selectWorld.deleteQuestion"))
+            .addMessage(Component.translatable("selectWorld.deleteWarning", "New World"))
+            .addButton(CommonComponents.GUI_CONTINUE, popup -> popup.onClose())
+            .addButton(CommonComponents.GUI_CANCEL, popup -> popup.onClose()).build());
+        if (t==166) {
+            expectDialog(mc,2,0);
+            Shots.request="popupDialog";
+        }
+        if (t==176) {
+            clickDialog(mc,CommonComponents.GUI_CANCEL);
+            if (mc.gui.screen()!=dialogParent) throw new AssertionError("PopupScreen did not return to its background");
+            mc.stop();
+        }
+    }
+
+    @Unique private static boolean uiPresent() {
+        try {
+            Class.forName("dev.liquidglass.ui.DialogScreenHook");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    @Unique private <T extends AbstractWidget> java.util.List<T> dialogWidgets(Minecraft mc, Class<T> type) {
+        return mc.gui.screen().children().stream().filter(type::isInstance).map(type::cast).filter(AbstractWidget::isVisible).toList();
+    }
+
+    @Unique private void clickAt(Minecraft mc, int x, int y) {
+        var click = move(mc,x,y);
+        var screen = mc.gui.screen();
+        screen.mouseClicked(click,false);
+        screen.mouseReleased(click);
+    }
+
+    @Unique private void clickDialog(Minecraft mc, Component label) {
+        for (var button : dialogWidgets(mc,net.minecraft.client.gui.components.Button.class)) {
+            if (!button.getMessage().equals(label)) continue;
+            clickAt(mc,button.getX()+button.getWidth()/2,button.getY()+button.getHeight()/2);
+            return;
+        }
+        throw new AssertionError("No dialog button "+label.getString());
+    }
+
+    /** Checks parent, widget counts, and that every widget lies inside the pane without touching another one. */
+    @Unique private void expectDialog(Minecraft mc, int buttons, int checkboxes) {
+        var screen = mc.gui.screen();
+        String name = screen.getClass().getSimpleName();
+        int[] pane;
+        try {
+            var hook = Class.forName("dev.liquidglass.ui.DialogScreenHook");
+            if (hook.getMethod("liquidglass$backgroundScreen").invoke(screen)!=dialogParent)
+                throw new AssertionError(name+" lost its parent screen");
+            var dialog = hook.getMethod("liquidglass$dialog").invoke(screen);
+            pane = (int[])dialog.getClass().getMethod("bounds").invoke(dialog);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Dialog hook changed", e);
+        }
+        if (pane[2]>300 || pane[1]<0 || pane[1]+pane[3]>screen.height) throw new AssertionError(name+" pane does not fit the screen");
+        if (dialogWidgets(mc,net.minecraft.client.gui.components.Button.class).size()!=buttons
+            || dialogWidgets(mc,net.minecraft.client.gui.components.Checkbox.class).size()!=checkboxes)
+            throw new AssertionError(name+" has an unexpected number of controls");
+        var widgets = dialogWidgets(mc,AbstractWidget.class);
+        for (int i=0;i<widgets.size();i++) {
+            var a = widgets.get(i);
+            if (a.getX()<pane[0] || a.getY()<pane[1] || a.getRight()>pane[0]+pane[2] || a.getBottom()>pane[1]+pane[3])
+                throw new AssertionError(name+": "+a.getMessage().getString()+" leaves the pane");
+            for (var b : widgets.subList(i+1,widgets.size()))
+                if (a.getX()<b.getRight() && b.getX()<a.getRight() && a.getY()<b.getBottom() && b.getY()<a.getBottom())
+                    throw new AssertionError(name+": "+a.getMessage().getString()+" overlaps "+b.getMessage().getString());
+        }
     }
 }

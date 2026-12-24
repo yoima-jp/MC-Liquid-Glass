@@ -11,6 +11,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Shared shader primitives and damped springs for the vanilla UI replacement mod.
@@ -56,6 +58,81 @@ public final class GlassUi {
             if (previous != null) VANILLA_GLASS_FONT.set(previous);
             else VANILLA_GLASS_FONT.remove();
         }
+    }
+
+    /** Label colour inside a dialog. Vanilla text collectors always draw white text with a shadow. */
+    public record DialogText(int rgb, boolean keepColors) {}
+
+    private static final ThreadLocal<DialogText> DIALOG_TEXT = new ThreadLocal<>();
+
+    public static DialogText dialogText() {
+        return DIALOG_TEXT.get();
+    }
+
+    /**
+     * Makes vanilla text collectors draw in the given colour without a shadow. Explicit colours in the text are
+     * kept, adjusted by {@link #readable}, unless keepColors is false.
+     */
+    public static void withDialogText(int rgb, boolean keepColors, Runnable draw) {
+        DialogText previous = DIALOG_TEXT.get();
+        DIALOG_TEXT.set(new DialogText(rgb & 0xffffff, keepColors));
+        try {
+            draw.run();
+        } finally {
+            if (previous != null) DIALOG_TEXT.set(previous);
+            else DIALOG_TEXT.remove();
+        }
+    }
+
+    /** Drops explicit colours so the text takes the colour it is drawn with. */
+    public static FormattedCharSequence uncolored(FormattedCharSequence text) {
+        return out -> text.accept((index, style, codePoint) ->
+            out.accept(index, style.withColor((TextColor) null), codePoint));
+    }
+
+    /**
+     * Vanilla picks its text colours for a dark background. Keeps their hue but moves them to a brightness that can be
+     * read on the current pane. Whites and greys carry no meaning there and fall back to the colour of the label.
+     */
+    public static FormattedCharSequence readable(FormattedCharSequence text) {
+        boolean light = lightPanel();
+        return out -> text.accept((index, style, codePoint) -> {
+            var color = style.getColor();
+            return out.accept(index, color == null ? style : style.withColor(readable(color, light)), codePoint);
+        });
+    }
+
+    private static TextColor readable(TextColor color, boolean light) {
+        int rgb = color.getValue();
+        double surface = luminance(light ? 0xe8e8e8 : 0x2c2c2e);
+        if (contrast(luminance(rgb), surface) >= 4.5) return color;
+        float[] hsv = java.awt.Color.RGBtoHSB(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, null);
+        if (hsv[1] < 0.12f || hsv[2] < 0.12f) return null;
+        float hue = hsv[0];
+        // Darkened yellow turns olive. Amber still reads as a warning.
+        if (light && hue > 0.11f && hue < 0.2f) hue = 0.1f;
+        float saturation = light ? Math.max(hsv[1], 0.8f) : hsv[1];
+        float value = hsv[2];
+        for (int i = 0; i < 20 && contrast(luminance(rgb), surface) < 4.5; i++) {
+            if (light) value *= 0.93f;
+            else if (value < 1) value = Math.min(1, value + 0.08f);
+            else saturation *= 0.88f;
+            rgb = java.awt.Color.HSBtoRGB(hue, saturation, value) & 0xffffff;
+        }
+        return TextColor.fromRgb(rgb);
+    }
+
+    private static double contrast(double a, double b) {
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+
+    private static double luminance(int rgb) {
+        return 0.2126 * linear(rgb >> 16 & 255) + 0.7152 * linear(rgb >> 8 & 255) + 0.0722 * linear(rgb & 255);
+    }
+
+    private static double linear(int channel) {
+        double c = channel / 255.0;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
 
     public static boolean dark() {
@@ -125,6 +202,31 @@ public final class GlassUi {
             (argb >> 8 & 255) / 255f,
             (argb & 255) / 255f,
             0, 0, 0, 0, 0);
+    }
+
+    /** Checkbox for a light pane. It does not refract, see CheckboxMixin. */
+    public static void plainCheckbox(GuiGraphicsExtractor gui, int x, int y, int size, boolean checked, float opacity) {
+        int alpha = Math.round(opacity * 255) << 24;
+        roundedBox(gui, x, y, size, alpha | (checked ? 0x0088ff : 0x5b616b));
+        if (!checked) {
+            roundedBox(gui, x + 1, y + 1, size - 2, alpha | 0xf4f4f6);
+            return;
+        }
+        // Both arms of the tick start at its lower corner.
+        gui.pose().pushMatrix();
+        gui.pose().translate(x + size * 0.42f, y + size * 0.72f).rotate((float) Math.toRadians(-50));
+        pill(gui, -1, -1, Math.round(size * 0.58f), 2, alpha | 0xffffff);
+        gui.pose().rotate((float) Math.toRadians(-90));
+        pill(gui, -1, -1, Math.round(size * 0.32f), 2, alpha | 0xffffff);
+        gui.pose().popMatrix();
+    }
+
+    /** The shader has no solid rounded rectangle, only capsules. Two of them and a strip make one for opaque colours. */
+    private static void roundedBox(GuiGraphicsExtractor gui, int x, int y, int size, int argb) {
+        int cap = size / 2;
+        pill(gui, x, y, size, cap, argb);
+        pill(gui, x, y + size - cap, size, cap, argb);
+        gui.fill(x, y + cap / 2, x + size, y + size - cap / 2, argb);
     }
 
     public static void pane(GuiGraphicsExtractor gui, int x, int y, int w, int h, float alpha, int radius) {

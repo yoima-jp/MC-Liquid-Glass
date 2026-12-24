@@ -129,8 +129,12 @@ abstract class CheckboxMixin extends AbstractButton {
                                   int x, int y, int width, int height, int color) {
         if (!dev.liquidglass.ui.GlassUiConfig.buttonsEnabled()) { gui.blitSprite(pipeline, sprite, x, y, width, height, color); return; }
         var box = (Checkbox)(Object)this;
-        liquidglass$motion.toggle(gui,x,y,height,true,MouseState.isLeftDown() && box.isHovered() && box.isFocused(),
-            box.selected()?1:0,false,box.getAlpha()*(box.isActive()?1:0.4f));
+        float opacity = box.getAlpha()*(box.isActive()?1:0.4f);
+        // This glass refracts the scene behind the pane, not the pane itself. Over a dark scene it would be a black
+        // spot on a light dialog and look ticked, whatever its tint. A plain box is used there instead.
+        if (GlassUi.dialogText() != null && GlassUi.lightPanel()) GlassUi.plainCheckbox(gui, x, y, height, box.selected(), opacity);
+        else liquidglass$motion.toggle(gui,x,y,height,true,MouseState.isLeftDown() && box.isHovered() && box.isFocused(),
+            box.selected()?1:0,false,opacity);
         if (box.isHighlighted()) gui.fill(x+4,y+height-2,x+width-4,y+height-1,0xff76d0ff);
     }
 }
